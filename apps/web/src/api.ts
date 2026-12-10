@@ -1,0 +1,90 @@
+/**
+ * Typed API client for the MAGMA-Guard backend.
+ */
+
+const BASE = '';
+
+export async function apiGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error ?? `HTTP ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+// ------- shapes -------
+
+export interface VolcanoView {
+  code: string;
+  name: string;
+  level: number;
+  levelLabel: string;
+  levelSince: string | null;
+  stage: 'NORMAL' | 'SIAGA' | 'EVAKUASI';
+  since: string | null;
+  indexScore: number;
+  indexFactors: { key: string; label: string; weight: number; raw: number; contribution: number }[];
+  wind: { bearingDeg: number; speedKmh: number; source: string } | null;
+  danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
+}
+
+export interface ResidentView {
+  id: string;
+  name: string;
+  phone: string;
+  lat: number;
+  lng: number;
+  voice_language: string;
+  volcano_code: string | null;
+  token: string;
+}
+
+export interface PantauData {
+  resident: ResidentView | null;
+  volcanoes: VolcanoView[];
+  checklist: { item: string; checked: number; checked_at: string | null }[];
+}
+
+export interface RouteView {
+  tea: { id: string; name: string; lat: number; lng: number; capacity: number };
+  distanceKm: number;
+  durationMin: number;
+  geometry: [number, number][];
+  alternative: boolean;
+  avoidedAsh: boolean;
+  warning: boolean;
+  rejectedRoutes: { teaName: string; reason: string; distanceKm: number }[];
+}
+
+export interface EvakuasiData {
+  resident: ResidentView;
+  volcano: { code: string; name: string; lat: number; lng: number; current_level: number };
+  route: RouteView;
+  stage: string;
+  wind: { bearingDeg: number; speedKmh: number; source: string } | null;
+  danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
+}
+
+export interface AdminState {
+  volcanoes: Array<Record<string, unknown> & { code: string; name: string; current_level: number }>;
+  residents: ResidentView[];
+  notifications: Array<Record<string, unknown>>;
+  events: Array<Record<string, unknown>>;
+  deliveryLog: Array<Record<string, unknown>>;
+  subscribers: { pantau: number; admin: number };
+}
+
+export function sseUrl(channel: 'engine' | 'admin'): string {
+  return `${BASE}/api/sse/${channel}`;
+}

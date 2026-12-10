@@ -1,0 +1,29 @@
+{
+  "name": "@magma-guard/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "build": "tsc -p tsconfig.json && cp src/db/schema.sql dist/db/schema.sql",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node --env-file=../../.env dist/index.js",
+    "db:migrate": "tsx --env-file=../../.env src/scripts/migrate.ts",
+    "seed": "tsx --env-file=../../.env src/scripts/seed.ts",
+    "demo": "tsx --env-file=../../.env src/scripts/demo.ts",
+    "backfill": "tsx --env-file=../../.env src/scripts/backfill.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "@magma-guard/shared": "*",
+    "hono": "^4.13.24",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "@types/node": "^22.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.2"
+  }
+}

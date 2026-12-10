@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: #f8fafc;
+}
+
+/* MapLibre canvas */
+.maplibregl-map { font: inherit; }
+.maplibregl-canvas:focus { outline: none; }
+
+/* Smooth SSE-driven value transitions */
+.fade-in { animation: fadeIn .35s ease forwards; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* PWA install hint */
+@media (display-mode: standalone) {
+  .install-hint { display: none; }
+}

@@ -1,0 +1,396 @@
+/**
+ * HTTP app — single Hono tree shared by the Node server and the Worker entry.
+ * All routes are declared here; platform glue lives in index.ts / worker-entry.ts.
+ */
+
+import { Hono, type Context } from 'hono';
+import { cors } from 'hono/cors';
+import { z, ZodError } from 'zod';
+import type { AppConfig } from '../env.js';
+import type { Repo } from '../db/repo.js';
+import type { Poller } from '../engine/poller.js';
+import type { Dispatcher } from '../engine/dispatcher.js';
+import { SseBus } from '../engine/sse.js';
+import { registerSchema, simulateSchema } from '@magma-guard/shared';
+import { RoutingEngine } from '../routing/engine.js';
+import { fetchOsrmRoute } from '../routing/osrm.js';
+import { computeEscalationIndex } from '@magma-guard/shared';
+import { LEVEL_NAMES } from '@magma-guard/shared';
+import { haversineKm } from '@magma-guard/shared';
+import { dangerFromParsed } from '../routing/engine.js';
+
+export interface AppContext {
+  cfg: AppConfig;
+  repo: Repo;
+  poller: Poller;
+  dispatcher: Dispatcher;
+}
+
+export function buildApp(ctx: AppContext): Hono {
+  const app = new Hono();
+  const { cfg, repo, poller } = ctx;
+
+  app.use('*', cors({ origin: cfg.corsOrigin }));
+
+  // ---------- health ----------
+  app.get('/api/health', (c) =>
+    c.json({ ok: true, service: 'magma-guard', at: new Date().toISOString(), dataSource: cfg.dataSource }),
+  );
+
+  // ---------- registration (/daftar) ----------
+  app.post('/api/daftar', async (c) => {
+    try {
+      const input = registerSchema.parse(await c.req.json());
+      const nearest = repo.nearestWatchedVolcano(input.lat, input.lng);
+      const token = randomToken();
+      const id = `res-${crypto.randomUUID()}`;
+      repo.upsertResident({
+        id,
+        name: input.name,
+        phone: input.phone,
+        lat: input.lat,
+        lng: input.lng,
+        voice_language: input.voiceLanguage,
+        volcano_code: nearest?.row.code ?? null,
+        token,
+        consent_at: new Date().toISOString(),
+      });
+      return c.json({ ok: true, token, volcano: nearest?.row.name ?? null, distKm: nearest?.distKm ?? null });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.get('/api/resident/:token', (c) => {
+    const r = repo.residentByToken(c.req.param('token'));
+    if (!r) return c.json({ error: 'Token tidak ditemukan' }, 404);
+    const v = r.volcano_code ? repo.allVolcanoes().find((x) => x.code === r.volcano_code) : null;
+    return c.json({ resident: r, volcano: v ?? null });
+  });
+
+  // ---------- /pantau (SIAGA heart) ----------
+  app.get('/api/pantau', (c) => {
+    const token = c.req.query('t');
+    const resident = token ? repo.residentByToken(token) : null;
+    const volcanoes = repo.watchedVolcanoes();
+    const view = volcanoes.map((v) => {
+      const st = repo.state(v.code);
+      const indexJson = st?.last_index_json ? JSON.parse(st.last_index_json) : null;
+      return {
+        code: v.code,
+        name: v.name,
+        level: v.current_level,
+        levelLabel: LEVEL_NAMES[v.current_level as 1 | 2 | 3 | 4] ?? `Level ${v.current_level}`,
+        levelSince: v.level_since,
+        stage: st?.stage ?? 'NORMAL',
+        since: st?.since ?? null,
+        indexScore: st?.last_index_score ?? 0,
+        indexFactors: indexJson?.factors ?? [],
+        wind: st?.wind_json ? JSON.parse(st.wind_json) : null,
+        danger: st?.danger_json ? JSON.parse(st.danger_json) : null,
+      };
+    });
+    return c.json({ resident, volcanoes: view, checklist: resident ? repo.checklist(resident.id) : [] });
+  });
+
+  app.post('/api/pantau/checklist', async (c) => {
+    const token = c.req.query('t');
+    const resident = token ? repo.residentByToken(token) : null;
+    if (!resident) return c.json({ error: 'Token tidak ditemukan' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { item?: string; checked?: boolean };
+    if (!body.item) return c.json({ error: 'item wajib' }, 400);
+    repo.setChecklist(resident.id, body.item, !!body.checked);
+    return c.json({ ok: true, checklist: repo.checklist(resident.id) });
+  });
+
+  // ---------- /evakuasi/<token> (wind-aware personal route) ----------
+  const routing = new RoutingEngine({ osrmBaseUrl: cfg.osrmBaseUrl, fetchRoute: fetchOsrmRoute });
+
+  app.get('/api/evakuasi/:token', async (c) => {
+    const r = repo.residentByToken(c.req.param('token'));
+    if (!r) return c.json({ error: 'Token tidak ditemukan' }, 404);
+    const volcano = repo.allVolcanoes().find((v) => v.code === r.volcano_code);
+    if (!volcano) return c.json({ error: 'Belum terpetakan ke gunung api' }, 400);
+    const st = repo.state(volcano.code);
+    const wind = st?.wind_json ? JSON.parse(st.wind_json) : null;
+    const danger = st?.danger_json ? JSON.parse(st.danger_json) : null;
+    const teas = repo.teas(volcano.code).map((t) => ({
+      id: t.id,
+      name: t.name,
+      volcanoCode: t.volcano_code,
+      lat: t.lat,
+      lng: t.lng,
+      capacity: t.capacity,
+      occupied: t.occupied,
+    }));
+    const route = await routing.routeResident(
+      { lat: r.lat, lng: r.lng },
+      teas,
+      dangerFromParsed(
+        { lat: volcano.lat, lng: volcano.lng },
+        danger?.radiusKm ?? 5,
+        wind,
+      ),
+    );
+    return c.json({ resident: r, volcano, route, stage: st?.stage ?? 'NORMAL', wind, danger });
+  });
+
+  app.post('/api/evakuasi/:token/status', async (c) => {
+    const r = repo.residentByToken(c.req.param('token'));
+    if (!r) return c.json({ error: 'Token tidak ditemukan' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { status?: string; teaId?: string };
+    repo.setResidentStatus(r.id, ['ready', 'enroute', 'arrived'].includes(body.status ?? '') ? body.status! : 'idle', body.teaId ?? null);
+    SseBus.broadcast('admin', { type: 'resident', residentId: r.id, status: body.status });
+    return c.json({ ok: true });
+  });
+
+  // ---------- /admin ----------
+  app.post('/api/admin/login', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { password?: string };
+    if (body.password !== cfg.adminPassword) return c.json({ error: 'Password salah' }, 401);
+    return c.json({ ok: true, token: Buffer.from(`${cfg.sessionSecret}:${Date.now()}`).toString('base64') });
+  });
+
+  app.get('/api/admin/state', (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    return c.json({
+      volcanoes: repo.watchedVolcanoes().map((v) => ({
+        ...v,
+        state: repo.state(v.code),
+      })),
+      residents: repo.allVolcanoes().flatMap((v) => repo.residentsForVolcano(v.code)),
+      notifications: repo.recentNotifications(30),
+      events: repo.recentEvents(15),
+      deliveryLog: repo.deliveryLog(40),
+      subscribers: {
+        pantau: SseBus.subscriberCount('engine'),
+        admin: SseBus.subscriberCount('admin'),
+      },
+    });
+  });
+
+  app.post('/api/admin/simulate', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    try {
+      const input = simulateSchema.parse(await c.req.json());
+      await runSimulation(ctx, input);
+      return c.json({ ok: true, message: 'Simulasi dijalankan' });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.post('/api/admin/backfill', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    await poller.pollOnce();
+    return c.json({ ok: true });
+  });
+
+  // ---------- SSE ----------
+  app.get('/api/sse/:channel', (c) => {
+    const channel = c.req.param('channel') as 'engine' | 'admin';
+    if (channel !== 'engine' && channel !== 'admin') return c.json({ error: 'channel tidak dikenal' }, 404);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const unsubscribe = SseBus.add(channel, controller);
+        const keepAlive = setInterval(() => {
+          try {
+            controller.enqueue(new TextEncoder().encode(`: keepalive\n\n`));
+          } catch {
+            clearInterval(keepAlive);
+          }
+        }, 30_000);
+        // cleanup hook
+        (stream as unknown as { _cleanup?: unknown })._cleanup = () => {
+          clearInterval(keepAlive);
+          unsubscribe();
+        };
+      },
+      cancel() {
+        (stream as unknown as { _cleanup?: () => void })._cleanup?.();
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      },
+    });
+  });
+
+  // ---------- WMS passthrough (official MAGMA overlay; cached) ----------
+  app.get('/api/wms/:volcanoCode', async (c) => {
+    const code = c.req.param('volcanoCode');
+    const v = repo.allVolcanoes().find((x) => x.code === code);
+    if (!v) return c.json({ error: 'unknown volcano' }, 404);
+    const url = new URL('https://vsi.esdm.go.id/geoserver/wms');
+    url.searchParams.set('service', 'WMS');
+    url.searchParams.set('version', '1.1.1');
+    url.searchParams.set('request', 'GetMap');
+    url.searchParams.set('layers', 'stakeholder_pvmbg:Jabar_Zonasi');
+    url.searchParams.set('bbox', `${v.lng - 0.3},${v.lat - 0.3},${v.lng + 0.3},${v.lat + 0.3}`);
+    url.searchParams.set('width', '512');
+    url.searchParams.set('height', '512');
+    url.searchParams.set('srs', 'EPSG:4326');
+    url.searchParams.set('format', 'image/png');
+    url.searchParams.set('transparent', 'true');
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) return c.json({ error: 'upstream WMS failed' }, 502);
+    const buf = await res.arrayBuffer();
+    return new Response(buf, {
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' },
+    });
+  });
+
+  return app;
+}
+
+// ---------- helpers ----------
+
+function isAdmin(cfg: AppConfig, token: string): boolean {
+  if (!cfg.adminPassword) return true; // dev convenience
+  if (!token) return cfg.nodeEnv === 'development';
+  try {
+    const decoded = Buffer.from(token, 'base64').toString('utf8');
+    return decoded.startsWith(`${cfg.sessionSecret}:`);
+  } catch {
+    return false;
+  }
+}
+
+function zErrorResponse(c: Context, err: unknown): Response {
+  if (err instanceof ZodError) {
+    return c.json({ error: 'Validasi gagal', issues: err.issues }, 400);
+  }
+  return c.json({ error: err instanceof Error ? err.message : 'kesalahan server' }, 500);
+}
+
+function randomToken(): string {
+  return crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+}
+
+/**
+ * Simulator — used for the self-guided demo AND as the live demo driver.
+ * It injects synthetic events into the same engine the live poller uses.
+ */
+async function runSimulation(ctx: AppContext, input: z.infer<typeof simulateSchema>): Promise<void> {
+  const { repo, dispatcher } = ctx;
+  const volcano = repo.allVolcanoes().find((v) => v.code === input.volcanoCode);
+  if (!volcano) throw new Error('volcano not found');
+
+  if (input.kind === 'level') {
+    repo.setLevel(input.volcanoCode, input.level, new Date().toISOString());
+    const st = repo.state(input.volcanoCode) ?? {
+      volcano_code: input.volcanoCode, stage: 'NORMAL', since: new Date().toISOString(),
+      wind_json: null, danger_json: null, last_index_score: 0, last_index_json: null,
+    };
+    const newStage = input.level >= 4 ? 'EVAKUASI' : input.level === 3 ? 'SIAGA' : 'NORMAL';
+    const decision = {
+      volcanoCode: input.volcanoCode,
+      fromStage: st.stage,
+      toStage: newStage,
+      reasonCode: 'R3' as const,
+      reason: `Simulasi: level diubah ke ${input.level}`,
+      eventKind: 'SIMULATION' as const,
+      externalId: `sim-lvl-${input.volcanoCode}-${input.level}-${Date.now()}`,
+      level: input.level,
+      indexScore: st.last_index_score ?? 40,
+      indexFactors: [],
+      wind: st.wind_json ? JSON.parse(st.wind_json) : null,
+      danger: st.danger_json ? JSON.parse(st.danger_json) : null,
+      sourceExcerpt: 'Skenario simulasi untuk demonstrasi (data nyata tersimpan dalam mode live).',
+      shareUrl: 'https://magma.esdm.go.id',
+      notifyResidents: true,
+    };
+    await dispatcher.dispatch(decision, volcano);
+    return;
+  }
+
+  if (input.kind === 'eruption') {
+    const st = repo.state(input.volcanoCode);
+    const storedBearing = st?.wind_json ? (JSON.parse(st.wind_json) as { bearingDeg?: number }).bearingDeg : undefined;
+    const bearing = input.windBearing ?? storedBearing ?? 135;
+    repo.upsertState({
+      volcano_code: input.volcanoCode,
+      stage: 'EVAKUASI',
+      since: new Date().toISOString(),
+      wind_json: JSON.stringify({ bearingDeg: bearing, speedKmh: 15, source: 'simulator', updatedAt: new Date().toISOString() }),
+      danger_json: st?.danger_json ?? JSON.stringify({ radiusKm: 5, sectors: [{ dir: 'tenggara', reachKm: 13 }], source: 'default', updatedAt: new Date().toISOString() }),
+      last_index_score: 85,
+      last_index_json: JSON.stringify({ score: 85, factors: [] }),
+    });
+    const decision = {
+      volcanoCode: input.volcanoCode,
+      fromStage: st?.stage ?? 'NORMAL',
+      toStage: 'EVAKUASI',
+      reasonCode: 'R3' as const,
+      reason: 'Simulasi: erupsi dengan arah angin disesuaikan',
+      eventKind: 'SIMULATION' as const,
+      externalId: `sim-ven-${input.volcanoCode}-${Date.now()}`,
+      level: volcano.current_level,
+      indexScore: 85,
+      indexFactors: [],
+      wind: { bearingDeg: bearing, speedKmh: 15, source: 'simulator' as const, updatedAt: new Date().toISOString() },
+      danger: st?.danger_json ? JSON.parse(st.danger_json) : { radiusKm: 5, sectors: [], source: 'default' as const, updatedAt: new Date().toISOString() },
+      sourceExcerpt: 'Skenario simulasi erupsi (mode live data: VEN nyata dari MAGMA digunakan).',
+      shareUrl: 'https://magma.esdm.go.id',
+      notifyResidents: true,
+    };
+    await dispatcher.dispatch(decision, volcano);
+    return;
+  }
+
+  if (input.kind === 'wind') {
+    const st = repo.state(input.volcanoCode);
+    repo.upsertState({
+      volcano_code: input.volcanoCode,
+      stage: st?.stage ?? 'NORMAL',
+      since: st?.since ?? new Date().toISOString(),
+      wind_json: JSON.stringify({ bearingDeg: input.bearing, speedKmh: 10, source: 'simulator', updatedAt: new Date().toISOString() }),
+      danger_json: st?.danger_json ?? null,
+      last_index_score: st?.last_index_score ?? 0,
+      last_index_json: st?.last_index_json ?? null,
+    });
+    SseBus.broadcast('engine', { type: 'wind', volcanoCode: input.volcanoCode, bearing: input.bearing });
+    return;
+  }
+
+  if (input.kind === 'decay') {
+    const st = repo.state(input.volcanoCode);
+    repo.upsertState({
+      volcano_code: input.volcanoCode,
+      stage: 'NORMAL',
+      since: new Date().toISOString(),
+      wind_json: st?.wind_json ?? null,
+      danger_json: st?.danger_json ?? null,
+      last_index_score: 20,
+      last_index_json: JSON.stringify({ score: 20, factors: computeEscalationIndex({ level: 1, trendRatio: 0.5, vonaColor: 'GREEN', pressRecent: false, visualAnomaly: false }).factors }),
+    });
+    const decision = {
+      volcanoCode: input.volcanoCode,
+      fromStage: st?.stage ?? 'SIAGA',
+      toStage: 'NORMAL',
+      reasonCode: 'R6' as const,
+      reason: 'Simulasi: status turun, semua aman',
+      eventKind: 'SIMULATION' as const,
+      externalId: `sim-decay-${input.volcanoCode}-${Date.now()}`,
+      level: 2,
+      indexScore: 20,
+      indexFactors: [],
+      wind: st?.wind_json ? JSON.parse(st.wind_json) : null,
+      danger: st?.danger_json ? JSON.parse(st.danger_json) : null,
+      sourceExcerpt: 'Skenario simulasi: kondisi menurun.',
+      shareUrl: 'https://magma.esdm.go.id',
+      notifyResidents: true,
+    };
+    await dispatcher.dispatch(decision, volcano);
+    return;
+  }
+}
+
+// re-exports to keep app.ts self-contained
+export { computeEscalationIndex, haversineKm };

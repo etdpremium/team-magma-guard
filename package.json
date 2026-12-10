@@ -1,0 +1,33 @@
+{
+  "name": "magma-guard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MAGMA-Guard — Zero-App volcanic early-warning & wind-aware evacuation system (Swara Bumi, MAGMA API HACK 2026)",
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "build:shared": "npm run build -w packages/shared",
+    "build:server": "npm run build -w apps/server",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:shared && npm run build:web && npm run build:server",
+    "start": "node --env-file=.env apps/server/dist/index.js",
+    "start:prod": "node apps/server/dist/index.js",
+    "seed": "npm run seed -w apps/server",
+    "demo": "npm run demo -w apps/server",
+    "db:migrate": "npm run db:migrate -w apps/server",
+    "typecheck": "npm run typecheck -w packages/shared && npm run typecheck -w apps/web && npm run typecheck -w apps/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

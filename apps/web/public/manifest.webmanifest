@@ -1,0 +1,17 @@
+{
+  "name": "MAGMA-Guard",
+  "short_name": "MAGMA-Guard",
+  "description": "Peringatan dini & evakuasi gunung api berbasis WhatsApp — data resmi MAGMA/PVMBG",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#ea580c",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
