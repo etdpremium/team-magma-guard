@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiPost } from '../api.js';
+import Icon from '../components/Icon.js';
 
 interface DaftarResult {
   ok: boolean;
@@ -56,10 +57,12 @@ export default function Daftar() {
 
   if (result) {
     return (
-      <div className="min-h-full flex items-center justify-center bg-slate-50 p-5">
-        <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl p-8">
-          <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-2xl font-bold mb-2">Berhasil terdaftar</h1>
+      <div className="min-h-full grid place-items-center bg-slate-50 p-5">
+        <div className="max-w-lg w-full bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
+          <span className="grid place-items-center w-12 h-12 mb-4 rounded-xl bg-emerald-50 text-emerald-600">
+            <Icon name="check" size={26} />
+          </span>
+          <h1 className="text-2xl font-bold mb-2 text-slate-900">Berhasil terdaftar</h1>
           <p className="text-slate-600 mb-6">
             Halo <strong>{name}</strong>, Anda terdaftar untuk pengawasan{' '}
             <strong>{result.volcano ?? 'gunung api terdekat'}</strong>
@@ -88,7 +91,13 @@ export default function Daftar() {
   return (
     <div className="min-h-full bg-slate-50">
       <div className="mx-auto max-w-lg p-5 pt-12">
-        <Link to="/" className="text-slate-500 text-sm mb-6 inline-block">← Beranda</Link>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-slate-500 text-sm mb-6 hover:text-slate-700"
+        >
+          <Icon name="arrow-right" size={15} className="rotate-180" />
+          Beranda
+        </Link>
         <h1 className="text-3xl font-bold text-slate-900 mb-2">Daftar Pengawasan Warga</h1>
         <p className="text-slate-600 mb-8">
           Daftarkan nomor WhatsApp Anda untuk menerima himbauan peringatan dini dan
@@ -140,9 +149,10 @@ export default function Daftar() {
             <button
               type="button"
               onClick={useMyLocation}
-              className="mt-2 text-sm text-magma-600 font-medium hover:underline"
+              className="mt-2 inline-flex items-center gap-1.5 text-sm text-magma-600 font-medium hover:underline"
             >
-              📍 Gunakan lokasi saya
+              <Icon name="pin" size={15} />
+              Gunakan lokasi saya
             </button>
           </Field>
           <Field label="Bahasa voice note" hint="Pesan suara evakuasi (opsional, untuk lansia)">
@@ -156,12 +166,13 @@ export default function Daftar() {
                   key={val}
                   type="button"
                   onClick={() => setVoice(val)}
-                  className={`px-4 py-2 rounded-lg border text-sm font-medium transition ${
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition ${
                     voice === val
                       ? 'bg-magma-600 text-white border-magma-600'
                       : 'bg-white text-slate-600 border-slate-300 hover:border-magma-400'
                   }`}
                 >
+                  {val !== 'none' && <Icon name="radio" size={14} />}
                   {label}
                 </button>
               ))}

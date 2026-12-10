@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, apiPost, sseUrl, type PantauData, type VolcanoView } from '../api.js';
+import Icon from '../components/Icon.js';
+import { StagePill, DonutScore, HBarChart } from '../components/charts.js';
 
 export default function Pantau() {
   const [params] = useSearchParams();
@@ -45,8 +47,11 @@ export default function Pantau() {
 
   if (!data) {
     return (
-      <div className="min-h-full flex items-center justify-center text-slate-500">
-        Memuat data pantauan…
+      <div className="min-h-full grid place-items-center bg-slate-50">
+        <div className="flex items-center gap-3 text-slate-500">
+          <Icon name="activity" size={20} className="animate-pulse" />
+          Memuat data pantauan…
+        </div>
       </div>
     );
   }
@@ -56,23 +61,50 @@ export default function Pantau() {
   return (
     <div className="min-h-full bg-slate-50">
       <div className="mx-auto max-w-3xl p-5 pt-8">
-        <Link to="/" className="text-slate-500 text-sm mb-4 inline-block">← Beranda</Link>
+        <div className="flex items-center justify-between mb-6">
+          <Link to="/" className="inline-flex items-center gap-1.5 text-slate-500 text-sm hover:text-slate-700">
+            <Icon name="arrow-right" size={16} className="rotate-180" />
+            Beranda
+          </Link>
+          {updated && (
+            <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <Icon name="clock" size={14} />
+              Diperbarui {updated}
+            </div>
+          )}
+        </div>
 
         {data.resident && (
-          <div className="bg-white rounded-2xl shadow p-5 mb-6">
-            <div className="text-sm text-slate-500">Anda terdaftar sebagai</div>
-            <div className="text-xl font-bold text-slate-900">{data.resident.name}</div>
-            <div className="text-sm text-slate-500">
-              Bahasa voice note: {voiceLabel(data.resident.voice_language)}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
+            <div className="flex items-center gap-3">
+              <span className="grid place-items-center w-10 h-10 rounded-lg bg-blue-50 text-blue-600">
+                <Icon name="users" size={20} />
+              </span>
+              <div>
+                <div className="text-[11px] text-slate-500 uppercase tracking-wider">Terdaftar sebagai</div>
+                <div className="text-lg font-bold text-slate-900 leading-tight">{data.resident.name}</div>
+              </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5">
+              <Icon name={data.resident.voice_language === 'none' ? 'message' : 'radio'} size={14} />
+              {voiceLabel(data.resident.voice_language)}
             </div>
           </div>
         )}
 
         {!anySiaga && (
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-6 mb-6">
-            <div className="text-2xl mb-1">✅</div>
-            <div className="font-semibold text-green-900">Semua gunung api terpantau dalam tahap NORMAL</div>
-            <div className="text-sm text-green-700">Belum ada himbauan yang aktif. Halaman ini akan diperbarui otomatis.</div>
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 mb-6">
+            <div className="flex items-start gap-3">
+              <span className="grid place-items-center w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+                <Icon name="check" size={20} />
+              </span>
+              <div>
+                <div className="font-semibold text-emerald-900">Semua gunung api dalam tahap NORMAL</div>
+                <div className="text-sm text-emerald-700 mt-0.5">
+                  Belum ada himbauan aktif. Halaman ini diperbarui otomatis.
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -80,8 +112,8 @@ export default function Pantau() {
           <VolcanoCard key={v.code} v={v} resident={data.resident} checklist={data.checklist} token={token} />
         ))}
 
-        <div className="mt-8 text-xs text-slate-400">
-          Diperbarui {updated ?? '—'} · Sumber: MAGMA API resmi · Indikator Eskalasi bersifat himbauan dini, bukan prediksi erupsi.
+        <div className="mt-8 text-xs text-slate-400 leading-relaxed">
+          Sumber: MAGMA API resmi · Indikator Eskalasi bersifat himbauan dini, bukan prediksi erupsi.
         </div>
       </div>
     </div>
@@ -102,86 +134,107 @@ function VolcanoCard({
   const active = v.stage !== 'NORMAL';
   return (
     <div
-      className={`rounded-2xl shadow p-6 mb-5 transition fade-in ${
+      className={`rounded-2xl shadow-sm p-6 mb-5 border transition fade-in ${
         v.stage === 'EVAKUASI'
-          ? 'bg-red-50 border-2 border-red-400'
+          ? 'bg-red-50 border-red-400'
           : v.stage === 'SIAGA'
-            ? 'bg-orange-50 border-2 border-orange-300'
-            : 'bg-white border border-slate-200'
+            ? 'bg-orange-50 border-orange-300'
+            : 'bg-white border-slate-200'
       }`}
     >
-      <div className="flex items-start justify-between mb-2">
+      <div className="flex items-start justify-between gap-3 mb-2">
         <div>
           <div className="text-2xl font-bold text-slate-900">{v.name}</div>
           <div className="text-sm text-slate-600">{v.levelLabel}</div>
         </div>
-        <span
-          className={`px-4 py-1.5 rounded-full text-sm font-bold ${
-            v.stage === 'EVAKUASI'
-              ? 'bg-red-600 text-white animate-pulse'
-              : v.stage === 'SIAGA'
-                ? 'bg-orange-500 text-white'
-                : 'bg-green-600 text-white'
-          }`}
-        >
-          {v.stage}
-        </span>
+        <StagePill stage={v.stage} />
       </div>
 
       {active && (
         <>
-          <div className="bg-white/70 rounded-xl p-4 my-4 border border-orange-200">
-            <div className="flex items-baseline justify-between mb-2">
-              <div className="font-semibold text-slate-800">Indikator Eskalasi</div>
-              <div className="text-2xl font-bold text-magma-700">{v.indexScore}<span className="text-sm text-slate-400">/100</span></div>
-            </div>
-            <div className="space-y-2">
-              {v.indexFactors.map((f) => (
-                <div key={f.key}>
-                  <div className="flex justify-between text-xs text-slate-600 mb-0.5">
-                    <span>{f.label}</span>
-                    <span>＋{f.contribution.toFixed(0)}</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                    <div
-                      className="h-full bg-magma-500"
-                      style={{ width: `${Math.min(100, f.contribution / f.weight)}%` }}
-                    />
-                  </div>
+          <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
+            <div className="flex items-center gap-5 flex-wrap">
+              <DonutScore score={v.indexScore} label={`Indikator Eskalasi ${v.indexScore} dari 100`} />
+              <div className="flex-1 min-w-[200px]">
+                <div className="flex items-baseline justify-between mb-3">
+                  <div className="font-semibold text-slate-800 text-sm">Indikator Eskalasi</div>
+                  <div className="text-xs text-slate-500">bobot kontribusi per faktor</div>
                 </div>
-              ))}
+                <HBarChart
+                  items={v.indexFactors.map((f) => ({
+                    label: f.label,
+                    value: f.contribution,
+                    caption: `+${f.contribution.toFixed(0)}`,
+                  }))}
+                />
+              </div>
+            </div>
+            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400">
+              Indeks rule-based dari data resmi MAGMA (Level, VEN, VONA, VAR, tingkat kegiatan).
+              Hanya memicu tahap SIAGA — bukan perintah evakuasi.
             </div>
           </div>
 
-          {v.wind && (
-            <div className="text-sm text-slate-700 mb-2">
-              🧭 Arah angin: <strong>{compass(v.wind.bearingDeg)}</strong> — sektor potensi hujan abu ke arah tersebut.
-            </div>
-          )}
-          {v.danger && v.danger.sectors.length > 0 && (
-            <div className="text-sm text-slate-700 mb-2">
-              ⚠️ Sumber MAGMA (VAR/Rekomendasi): hindari sektor{' '}
-              <strong>{v.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')}</strong>.
-            </div>
-          )}
+          <div className="grid sm:grid-cols-2 gap-3 my-4">
+            {v.wind && (
+              <div className="bg-white rounded-xl p-4 border border-slate-200">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                  <Icon name="wind" size={14} />
+                  Arah angin
+                </div>
+                <div className="text-sm text-slate-800">
+                  <strong className="capitalize">{compass(v.wind.bearingDeg)}</strong> ·{' '}
+                  {Math.round(v.wind.speedKmh)} km/jam
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  Sektor potensi hujan abu ke arah tersebut.
+                </div>
+              </div>
+            )}
+            {v.danger && v.danger.sectors.length > 0 && (
+              <div className="bg-white rounded-xl p-4 border border-slate-200">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                  <Icon name="alert" size={14} />
+                  Sektor bahaya (VAR)
+                </div>
+                <div className="text-sm text-slate-800">
+                  {v.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')}
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">Rekomendasi resmi MAGMA.</div>
+              </div>
+            )}
+          </div>
 
           {v.stage === 'SIAGA' && (
-            <div className="bg-white/70 rounded-xl p-4 my-4 border border-slate-200">
-              <div className="font-semibold text-slate-800 mb-2">Kenapa belum evakuasi?</div>
-              <ul className="text-sm text-slate-600 space-y-1 list-disc pl-5">
-                <li>Status resmi MAGMA belum mencapai Level IV (Awas).</li>
-                <li>Belum ada Volcano Event Notice (VEN) erupsi baru untuk gunung ini.</li>
-                <li>Indikator Eskalasi hanya memicu tahap SIAGA — keputusan evakuasi tetap dari otoritas resmi.</li>
+            <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
+              <div className="flex items-center gap-2 font-semibold text-slate-800 mb-3">
+                <Icon name="shield" size={16} className="text-slate-500" />
+                Mengapa belum evakuasi?
+              </div>
+              <ul className="text-sm text-slate-600 space-y-2">
+                {[
+                  'Status resmi MAGMA belum mencapai Level IV (Awas).',
+                  'Belum ada Volcano Event Notice (VEN) erupsi baru untuk gunung ini.',
+                  'Indikator Eskalasi hanya memicu tahap SIAGA — keputusan evakuasi tetap dari otoritas resmi.',
+                ].map((t) => (
+                  <li key={t} className="flex items-start gap-2.5">
+                    <Icon name="check" size={15} className="mt-0.5 shrink-0 text-slate-400" />
+                    <span>{t}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
 
           {v.stage === 'SIAGA' && resident && checklist.length > 0 && (
-            <div className="bg-white/70 rounded-xl p-4 my-4 border border-slate-200">
-              <div className="font-semibold text-slate-800 mb-2">Checklist kesiapan Anda</div>
-              <div className="space-y-1.5">
+            <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
+              <div className="flex items-center gap-2 font-semibold text-slate-800 mb-3">
+                <Icon name="route" size={16} className="text-slate-500" />
+                Checklist kesiapan
+              </div>
+              <div className="space-y-2">
                 {checklist.map((it) => (
-                  <label key={it.item} className="flex items-center gap-3 text-sm text-slate-700">
+                  <label key={it.item} className="flex items-center gap-3 text-sm text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
                       defaultChecked={it.checked === 1}
@@ -203,9 +256,11 @@ function VolcanoCard({
           {v.stage === 'EVAKUASI' && resident && (
             <Link
               to={`/evakuasi/${resident.token}`}
-              className="block text-center mt-4 px-6 py-4 rounded-xl bg-red-600 text-white font-bold text-lg hover:bg-red-500 transition animate-pulse"
+              className="group flex items-center justify-center gap-2 mt-4 px-6 py-4 rounded-xl bg-red-600 text-white font-bold text-lg hover:bg-red-500 transition"
             >
-              🏃 LIHAT RUTE EVAKUASI SAYA →
+              <Icon name="route" size={20} />
+              Lihat rute evakuasi saya
+              <Icon name="arrow-right" size={20} className="group-hover:translate-x-1 transition-transform" />
             </Link>
           )}
         </>
@@ -220,7 +275,7 @@ function compass(bearing: number): string {
 }
 
 function voiceLabel(lang: string): string {
-  if (lang === 'jv') return 'Bahasa Jawa';
-  if (lang === 'su') return 'Bahasa Sunda';
-  return 'Tidak ada (teks saja)';
+  if (lang === 'jv') return 'Voice note Bahasa Jawa';
+  if (lang === 'su') return 'Voice note Bahasa Sunda';
+  return 'Tanpa voice note (teks saja)';
 }
