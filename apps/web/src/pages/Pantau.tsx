@@ -83,13 +83,12 @@ function WargaDashboard({
   const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm } = data;
   const myCode = resident?.volcano_code ?? null;
   const mine = volcanoes.find((v) => v.code === myCode) ?? volcanoes[0] ?? null;
-  const others = volcanoes.filter((v) => v !== mine);
-  const siagaCount = volcanoes.filter((v) => v.stage === 'SIAGA').length;
-  const evakuasiCount = volcanoes.filter((v) => v.stage === 'EVAKUASI').length;
+  const siagaCount = mine?.stage === 'SIAGA' ? 1 : 0;
+  const evakuasiCount = mine?.stage === 'EVAKUASI' ? 1 : 0;
   const [panel, setPanel] = useState<'profil' | 'map' | 'peringatan'>('map');
 
   const counters: [string, number | string, string][] = [
-    ['Gunung Api', volcanoes.length, ''],
+    ['Gunung Anda', mine?.name ?? '-', ''],
     ['Siaga', siagaCount, ''],
     ['Evakuasi', evakuasiCount, ''],
     ['Posko Aman', teas?.length ?? 0, ''],
@@ -132,16 +131,6 @@ function WargaDashboard({
                 {updated}
               </span>
             )}
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('mg-token');
-                window.location.href = '/';
-              }}
-              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
-            >
-              <Icon name="logout" size={14} />
-              Keluar
-            </button>
           </div>
         </div>
       </header>
@@ -205,9 +194,19 @@ function WargaDashboard({
                 </div>
               </div>
               <div className="mt-2.5 pt-2.5 border-t border-slate-200 text-[11px] text-slate-500 flex items-center gap-1.5">
-                <Icon name={resident.voice_language === 'none' ? 'message' : 'radio'} size={12} />
-                {voiceLabel(resident.voice_language)}
+                <Icon name="volcano" size={12} />
+                Wilayah {mine?.name ?? '-'} · jarak {distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`} dari kawah
               </div>
+              <button
+                onClick={() => {
+                  sessionStorage.removeItem('mg-token');
+                  window.location.href = '/';
+                }}
+                className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-500 hover:text-slate-700 hover:border-slate-300 transition"
+              >
+                <Icon name="logout" size={13} />
+                Keluar
+              </button>
             </div>
           ) : (
             <Link to="/" className="block text-sm text-cyan-700 hover:underline">
@@ -223,16 +222,6 @@ function WargaDashboard({
               <MyVolcanoCard v={mine} distKm={distToCraterKm} />
             </>
           )}
-
-          <PanelTitle icon="globe" className="mt-6">
-            Gunung Lain Terpantau
-          </PanelTitle>
-          <div className="space-y-1.5">
-            {others.length === 0 && <div className="text-xs text-slate-400 px-1">Tidak ada.</div>}
-            {others.map((v) => (
-              <OtherVolcanoRow key={v.code} v={v} />
-            ))}
-          </div>
         </aside>
 
         {/* Panel tengah — peta situasi */}
@@ -246,7 +235,7 @@ function WargaDashboard({
           </div>
         </main>
 
-        {/* Panel kanan — peringatan & checklist kesiapan */}
+        {/* Panel kanan — peringatan, rute aman, dan daftar posko */}
         <aside
           className={`border-l border-slate-200 bg-white flex flex-col min-h-0 order-3 overflow-y-auto ${
             panel === 'peringatan' ? 'block' : 'hidden lg:flex'
@@ -255,6 +244,56 @@ function WargaDashboard({
           <PanelTitle icon="alert">Peringatan Aktif</PanelTitle>
           <div className="px-4">
             <ActiveAlertView mine={mine} />
+          </div>
+
+          {resident && token && (
+            <div className="px-4 mt-4">
+              <Link
+                to={`/evakuasi/${token}`}
+                className="flex items-center justify-center gap-2 w-full px-4 py-3 rounded-lg text-white text-sm font-bold shadow-sm hover:brightness-110 transition"
+                style={{ backgroundColor: OPS }}
+              >
+                <Icon name="route" size={17} />
+                Cari Rute Aman
+              </Link>
+              <p className="text-[11px] text-slate-400 mt-1.5 text-center">
+                Rute personal dari rumah Anda ke posko terdekat, menghindari sektor hujan abu.
+              </p>
+            </div>
+          )}
+
+          <PanelTitle icon="pin" className="mt-6">
+            Daftar Posko Pengungsian
+          </PanelTitle>
+          <div className="px-4 space-y-2">
+            {(teas ?? []).length === 0 && (
+              <div className="text-xs text-slate-400 px-1">Belum ada posko aktif untuk wilayah Anda.</div>
+            )}
+            {(teas ?? []).map((t) => (
+              <a
+                key={t.id}
+                href={`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-cyan-300 transition"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-medium text-slate-800 min-w-0">
+                    <span className="shrink-0" style={{ color: MAP_COLORS.tea }}>⌂</span>
+                    <span className="truncate">{t.name}</span>
+                  </span>
+                  {t.capacity > 0 && (
+                    <span className="shrink-0 text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5">
+                      kap. {t.capacity}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 mt-1.5 text-[11px] font-medium" style={{ color: OPS }}>
+                  <Icon name="globe" size={11} />
+                  Buka di Google Maps
+                </div>
+              </a>
+            ))}
           </div>
 
           {mine?.stage === 'SIAGA' && resident && checklist.length > 0 && (
@@ -439,19 +478,6 @@ function MyVolcanoCard({ v, distKm }: { v: VolcanoView; distKm?: number | null }
           <strong>Segera evakuasi.</strong> Ikuti rute yang tertera di tautan evakuasi Anda.
         </div>
       )}
-    </div>
-  );
-}
-
-function OtherVolcanoRow({ v }: { v: VolcanoView }) {
-  const dot = v.stage === 'EVAKUASI' ? 'bg-red-500' : v.stage === 'SIAGA' ? 'bg-amber-500' : 'bg-emerald-500';
-  return (
-    <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
-      <span className="flex items-center gap-2 text-sm text-slate-700">
-        <span className={`inline-block w-2 h-2 rounded-full ${dot} ${v.stage === 'EVAKUASI' ? 'animate-pulse' : ''}`} />
-        {v.name}
-      </span>
-      <span className="text-[11px] text-slate-500">{v.levelLabel}</span>
     </div>
   );
 }
