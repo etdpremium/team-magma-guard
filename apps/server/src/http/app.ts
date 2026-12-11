@@ -88,7 +88,7 @@ export function buildApp(ctx: AppContext): Hono {
   });
 
   // ---------- /pantau (SIAGA heart) ----------
-  app.get('/api/pantau', (c) => {
+  app.get('/api/pantau', async (c) => {
     const token = c.req.query('t');
     const resident = token ? repo.residentByToken(token) : null;
     const volcanoes = repo.watchedVolcanoes();
@@ -98,6 +98,8 @@ export function buildApp(ctx: AppContext): Hono {
       return {
         code: v.code,
         name: v.name,
+        lat: v.lat,
+        lng: v.lng,
         level: v.current_level,
         levelLabel: LEVEL_NAMES[v.current_level as 1 | 2 | 3 | 4] ?? `Level ${v.current_level}`,
         levelSince: v.level_since,
@@ -114,6 +116,22 @@ export function buildApp(ctx: AppContext): Hono {
       volcanoes: view,
       checklist: resident ? repo.checklist(resident.id) : [],
       dataSource: poller.sourceStatus(),
+      // Posko aman + jarak rumah-kawah untuk peta situasi warga
+      teas: resident
+        ? repo.teas(resident.volcano_code ?? '').map((t) => ({
+            id: t.id,
+            name: t.name,
+            lat: t.lat,
+            lng: t.lng,
+            capacity: t.capacity,
+          }))
+        : [],
+      distToCraterKm: resident
+        ? (() => {
+            const v = volcanoes.find((x) => x.code === resident.volcano_code);
+            return v ? haversineKm({ lat: resident.lat, lng: resident.lng }, { lat: v.lat, lng: v.lng }) : null;
+          })()
+        : null,
     });
   });
 
@@ -229,6 +247,137 @@ export function buildApp(ctx: AppContext): Hono {
     if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
     await poller.pollOnce();
     return c.json({ ok: true });
+  });
+
+  /**
+   * Ekspor ringkasan dashboard Command Center ke file unduhan.
+   * Format: json | csv | md (laporan naratif manusiawi).
+   * GET /api/admin/export?format=csv
+   */
+  app.get('/api/admin/export', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+
+    const pantauView = repo.watchedVolcanoes().map((v) => {
+      const st = repo.state(v.code);
+      const indexJson = st?.last_index_json ? JSON.parse(st.last_index_json) : null;
+      return {
+        code: v.code,
+        name: v.name,
+        level: v.current_level,
+        levelLabel: LEVEL_NAMES[v.current_level as 1 | 2 | 3 | 4] ?? `Level ${v.current_level}`,
+        stage: st?.stage ?? 'NORMAL',
+        indexScore: st?.last_index_score ?? 0,
+        wind: st?.wind_json ? JSON.parse(st.wind_json) : null,
+        danger: st?.danger_json ? JSON.parse(st.danger_json) : null,
+      };
+    });
+    const residents = repo.allVolcanoes().flatMap((v) => repo.residentsForVolcano(v.code));
+    const source = poller.sourceStatus();
+    const stamp = new Date();
+
+    if (c.req.query('format') === 'json') {
+      return c.json({
+        generatedAt: stamp.toISOString(),
+        source: { live: source.live, lastFetchedAt: source.lastFetchedAt },
+        counters: {
+          gunungTerpantau: pantauView.length,
+          siaga: pantauView.filter((v) => v.stage === 'SIAGA').length,
+          evakuasi: pantauView.filter((v) => v.stage === 'EVAKUASI').length,
+          wargaTerdaftar: residents.length,
+          notifikasi: repo.recentNotifications(200).length,
+        },
+        volcanoes: pantauView,
+        residents: residents.map((r) => ({
+          name: r.name,
+          phone: r.phone,
+          volcano_code: r.volcano_code,
+          voice_language: r.voice_language,
+        })),
+        notifications: repo.recentNotifications(20),
+        deliveryLog: repo.deliveryLog(20),
+      });
+    }
+
+    // Daftar ringkas untuk CSV/MD: satu baris per gunung
+    type Sector = { dir: string; reachKm: number };
+    const rows = pantauView.map((v) => {
+      const danger = v.danger as { radiusKm: number; sectors: Sector[] } | null;
+      const wind = v.wind as { bearingDeg: number; speedKmh: number } | null;
+      return {
+        Gunung: v.name,
+        Level: v.levelLabel,
+        Tahap: v.stage,
+        IndikatorEskalasi: v.indexScore,
+        ArahAngin: wind ? compass2(wind.bearingDeg) : '-',
+        RadiusBahayaKm: danger?.radiusKm ?? '-',
+        SektorAbu: danger?.sectors?.length
+          ? danger.sectors.map((s: Sector) => `${s.dir} ${s.reachKm}km`).join('; ')
+          : '-',
+        WargaTerdaftar: residents.filter((r) => r.volcano_code === v.code).length,
+      };
+    });
+
+    if (c.req.query('format') === 'csv') {
+      const cols = Object.keys(rows[0] ?? { info: 'belum ada gunung terpantau' });
+      const escape = (val: unknown) => {
+        const s = String(val).replace(/"/g, '""');
+        return /[",\n]/.test(s) ? `"${s}"` : s;
+      };
+      const csv = [
+        cols.join(','),
+        ...rows.map((r) => cols.map((col) => escape((r as Record<string, unknown>)[col])).join(',')),
+        '',
+        `# Dihasilkan MAGMA-Guard ${stamp.toISOString()} | sumber: MAGMA Indonesia, PVMBG${
+          source.lastFetchedAt ? ` | data ${source.lastFetchedAt}` : ''
+        }`,
+      ].join('\n');
+      return new Response(csv, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="magma-guard-rangkuman-${stamp.toISOString().slice(0, 10)}.csv"`,
+        },
+      });
+    }
+
+    // default: markdown — laporan terbaca
+    const lines: string[] = [];
+    lines.push(`# Rangkuman MAGMA-Guard Command Center`, '');
+    lines.push(`Dihasilkan: ${stamp.toLocaleString('id-ID')} WIB`);
+    lines.push(
+      `Sumber data: **MAGMA Indonesia, PVMBG** — ${source.live ? 'live API' : 'snapshot tercatat'}${
+        source.lastFetchedAt ? ` (diambil ${new Date(source.lastFetchedAt).toLocaleString('id-ID')})` : ''
+      }`,
+    );
+    lines.push('', '## Ringkasan', '');
+    lines.push(`- Gunung api terpantau: **${pantauView.length}**`);
+    lines.push(
+      `- Tahap: **${pantauView.filter((v) => v.stage === 'SIAGA').length} SIAGA** · **${pantauView.filter((v) => v.stage === 'EVAKUASI').length} EVAKUASI**`,
+    );
+    lines.push(`- Warga terdaftar: **${residents.length}** (tersebar di ${pantauView.length} gunung api)`);
+    lines.push('', '## Status per gunung api', '');
+    for (const v of pantauView) {
+      lines.push(`### ${v.name} — ${v.stage}`);
+      lines.push(`- Tingkat aktivitas resmi: ${v.levelLabel}`);
+      lines.push(`- Indikator Eskalasi: ${v.indexScore}/100 (indeks rule-based, bukan prediksi erupsi)`);
+      if (v.wind) lines.push(`- Arah angin: ${compass2((v.wind as { bearingDeg: number }).bearingDeg)}`);
+      if (v.danger) {
+        const d = v.danger as { radiusKm: number; sectors: { dir: string; reachKm: number }[] };
+        lines.push(`- Radius bahaya: ${d.radiusKm} km (rekomendasi VAR)`);
+        if (d.sectors?.length)
+          lines.push(`- Sektor potensi hujan abu: ${d.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')}`);
+      }
+      lines.push(`- Warga terdaftar: ${residents.filter((r) => r.volcano_code === v.code).length}`);
+      lines.push('');
+    }
+    lines.push('---');
+    lines.push('*Aplikasi ini bukan kanal peringatan resmi PVMBG. Keputusan evakuasi mengikuti otoritas setempat.*');
+    return new Response(lines.join('\n'), {
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': `attachment; filename="magma-guard-rangkuman-${stamp.toISOString().slice(0, 10)}.md"`,
+      },
+    });
   });
 
   // ---------- SSE ----------
@@ -374,6 +523,11 @@ function writeMeta(path: string, meta: { fetchedAtMs: number }): void {
 
 function randomToken(): string {
   return crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+}
+
+function compass2(bearing: number): string {
+  const dirs = ['utara', 'timur laut', 'timur', 'tenggara', 'selatan', 'barat daya', 'barat', 'barat laut'];
+  return dirs[Math.round(((bearing % 360) / 45)) % 8];
 }
 
 /**

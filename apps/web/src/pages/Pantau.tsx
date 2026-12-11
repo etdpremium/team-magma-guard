@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiGet, apiPost, sseUrl, type PantauData, type VolcanoView } from '../api.js';
 import Icon from '../components/Icon.js';
-import { StagePill, DonutScore, HBarChart } from '../components/charts.js';
+import { StagePill } from '../components/charts.js';
+import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
+import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
+import { MAP_COLORS } from '../lib/mapStyle.js';
+
+// Palet kontraproduktif untuk kontras dan kenyamanan mata
+const OPS = '#0e7490'; // teal-700 lembut
 
 export default function Pantau() {
   const [params] = useSearchParams();
@@ -58,51 +64,65 @@ export default function Pantau() {
     );
   }
 
-  const anySiaga = data.volcanoes.some((v) => v.stage !== 'NORMAL');
-  // Warga diasosiasikan ke gunung api terdekat rumahnya (saat daftar, server hitung nearest).
-  // Gunung itu ditampilkan pertama dengan badge "Gunung Anda" — sisanya sebagai konteks.
-  const myCode = data.resident?.volcano_code ?? null;
-  const sorted = [...data.volcanoes].sort((a, b) => {
-    if (a.code === myCode) return -1;
-    if (b.code === myCode) return 1;
-    return 0;
-  });
+  return <WargaDashboard data={data} token={token} updated={updated} />;
+}
+
+/* =========================================================
+   Dashboard warga — layout Command Center (3 panel + peta)
+   ========================================================= */
+
+function WargaDashboard({
+  data,
+  token,
+  updated,
+}: {
+  data: PantauData;
+  token: string;
+  updated: string | null;
+}) {
+  const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm } = data;
+  const myCode = resident?.volcano_code ?? null;
+  const mine = volcanoes.find((v) => v.code === myCode) ?? volcanoes[0] ?? null;
+  const others = volcanoes.filter((v) => v !== mine);
+  const siagaCount = volcanoes.filter((v) => v.stage === 'SIAGA').length;
+  const evakuasiCount = volcanoes.filter((v) => v.stage === 'EVAKUASI').length;
+
+  const counters: [string, number | string, string][] = [
+    ['Gunung Terpantau', volcanoes.length, ''],
+    ['Siaga', siagaCount, ''],
+    ['Evakuasi', evakuasiCount, ''],
+    ['Posko Aman', teas?.length ?? 0, ''],
+    ['Jarak ke Kawah', distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`, ''],
+  ];
 
   return (
     <div className="min-h-full bg-slate-50 flex flex-col">
+      {/* Header — sesuai Command Center: badge sumber + jam update */}
       <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
-        <div className="mx-auto max-w-3xl flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid place-items-center w-10 h-10 rounded-lg bg-magma-600 text-white">
+            <span className="grid place-items-center w-10 h-10 rounded-lg text-white" style={{ backgroundColor: OPS }}>
               <Icon name="volcano" size={22} />
             </span>
             <div>
               <h1 className="text-lg font-bold leading-tight text-slate-900">Pantauan Warga</h1>
               <p className="text-[11px] text-slate-400">
-                Himbauan dini otomatis dari MAGMA · {data.resident ? data.resident.name : 'umum'}
+                Himbauan dini otomatis dari MAGMA · {resident ? resident.name : 'umum'}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
-            {data.dataSource && (
+            {dataSource && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
-                  data.dataSource.live
+                  dataSource.live
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
-                title={
-                  data.dataSource.lastFetchedAt
-                    ? `Data ${new Date(data.dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB`
-                    : 'Belum ada data'
-                }
+                title={dataSource.lastFetchedAt ? `Data ${new Date(dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB` : 'Belum ada data'}
               >
-                <span
-                  className={`inline-block w-2 h-2 rounded-full ${
-                    data.dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-                  }`}
-                />
-                {data.dataSource.live ? 'MAGMA LIVE' : 'SNAPSHOT'}
+                <span className={`inline-block w-2 h-2 rounded-full ${dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                {dataSource.live ? 'MAGMA LIVE' : 'SNAPSHOT'}
               </span>
             )}
             {updated && (
@@ -125,198 +145,97 @@ export default function Pantau() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl w-full p-5 pt-6 flex-1">
-        {data.resident && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
-            <div className="flex items-center gap-3">
-              <span className="grid place-items-center w-10 h-10 rounded-lg bg-blue-50 text-blue-600">
-                <Icon name="users" size={20} />
-              </span>
-              <div>
-                <div className="text-[11px] text-slate-500 uppercase tracking-wider">Terdaftar sebagai</div>
-                <div className="text-lg font-bold text-slate-900 leading-tight">{data.resident.name}</div>
-              </div>
-            </div>
-            <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5">
-              <Icon name={data.resident.voice_language === 'none' ? 'message' : 'radio'} size={14} />
-              {voiceLabel(data.resident.voice_language)}
-            </div>
+      {/* Counter bar — bilah statistik seperti Command Center, warna teal lembut */}
+      <div
+        className="shrink-0 flex items-stretch overflow-x-auto border-b border-slate-200 text-xs"
+        style={{ backgroundColor: OPS }}
+      >
+        {counters.map(([label, n]) => (
+          <div
+            key={String(label)}
+            className="flex items-center gap-2 px-4 py-2.5 border-r border-white/40 whitespace-nowrap"
+          >
+            <span className="font-bold tabular-nums text-base text-white">{n}</span>
+            <span className="text-cyan-100/80">{label}</span>
           </div>
-        )}
-
-        {!anySiaga && (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 mb-6">
-            <div className="flex items-start gap-3">
-              <span className="grid place-items-center w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
-                <Icon name="check" size={20} />
-              </span>
-              <div>
-                <div className="font-semibold text-emerald-900">Semua gunung api dalam tahap NORMAL</div>
-                <div className="text-sm text-emerald-700 mt-0.5">
-                  Belum ada himbauan aktif. Halaman ini diperbarui otomatis.
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {sorted.map((v) => (
-          <VolcanoCard key={v.code} v={v} resident={data.resident} checklist={data.checklist} token={token} />
         ))}
+      </div>
 
-        <div className="mt-8 text-xs text-slate-500 leading-relaxed space-y-1.5">
-          <div>
-            Sumber data: <strong>MAGMA Indonesia, PVMBG</strong>
-            {data.dataSource && (
-              <>
-                {' '}·{' '}
-                <span className={data.dataSource.live ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'}>
-                  {data.dataSource.live ? 'live API' : 'snapshot tercatat'}
+      {/* Body 3-kolom */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[320px_1fr_320px] min-h-0">
+        {/* Panel kiri — profil & gunung Anda */}
+        <aside className="border-r border-slate-200 bg-white overflow-y-auto p-4 order-2 lg:order-1 min-h-0">
+          <PanelTitle icon="users">Profil Saya</PanelTitle>
+          {resident ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+              <div className="flex items-center gap-3">
+                <span
+                  className="grid place-items-center w-9 h-9 rounded-lg text-white shrink-0"
+                  style={{ backgroundColor: OPS }}
+                >
+                  <Icon name="users" size={17} />
                 </span>
-                {data.dataSource.lastFetchedAt && (
-                  <span className="text-slate-400">
-                    {' '}· data {new Date(data.dataSource.lastFetchedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })} WIB
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-          <div className="text-slate-400">
-            Status &amp; tingkat aktivitas ditampilkan apa adanya sesuai sumber resmi MAGMA. Indikator Eskalasi
-            adalah indeks rule-based dari data resmi — bersifat himbauan dini, <strong>bukan prediksi erupsi</strong>.
-          </div>
-          <div className="text-slate-400">
-            Aplikasi ini bukan kanal peringatan resmi PVMBG. Keputusan evakuasi mengikuti otoritas setempat.
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function VolcanoCard({
-  v,
-  resident,
-  checklist,
-  token,
-}: {
-  v: VolcanoView;
-  resident: PantauData['resident'];
-  checklist: PantauData['checklist'];
-  token: string;
-}) {
-  const active = v.stage !== 'NORMAL';
-  return (
-    <div
-      className={`rounded-2xl shadow-sm p-6 mb-5 border transition fade-in ${
-        v.stage === 'EVAKUASI'
-          ? 'bg-red-50 border-red-400'
-          : v.stage === 'SIAGA'
-            ? 'bg-orange-50 border-orange-300'
-            : 'bg-white border-slate-200'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="text-2xl font-bold text-slate-900">{v.name}</div>
-            {resident?.volcano_code === v.code && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-50 border border-cyan-200 text-cyan-700 text-[11px] font-bold tracking-wide">
-                <Icon name="pin" size={11} />
-                GUNUNG ANDA
-              </span>
-            )}
-          </div>
-          <div className="text-sm text-slate-600">{v.levelLabel}</div>
-        </div>
-        <StagePill stage={v.stage} />
-      </div>
-
-      {active && (
-        <>
-          <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
-            <div className="flex items-center gap-5 flex-wrap">
-              <DonutScore score={v.indexScore} label={`Indikator Eskalasi ${v.indexScore} dari 100`} />
-              <div className="flex-1 min-w-[200px]">
-                <div className="flex items-baseline justify-between mb-3">
-                  <div className="font-semibold text-slate-800 text-sm">Indikator Eskalasi</div>
-                  <div className="text-xs text-slate-500">bobot kontribusi per faktor</div>
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 truncate">{resident.name}</div>
+                  <div className="text-[11px] text-slate-500 font-mono truncate">{resident.phone}</div>
                 </div>
-                <HBarChart
-                  items={v.indexFactors.map((f) => ({
-                    label: f.label,
-                    value: f.contribution,
-                    caption: `+${f.contribution.toFixed(0)}`,
-                  }))}
-                />
+              </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200 text-[11px] text-slate-500 flex items-center gap-1.5">
+                <Icon name={resident.voice_language === 'none' ? 'message' : 'radio'} size={12} />
+                {voiceLabel(resident.voice_language)}
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400">
-              Indeks rule-based dari data resmi MAGMA (Level, VEN, VONA, VAR, tingkat kegiatan).
-              Hanya memicu tahap SIAGA — bukan perintah evakuasi.
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-3 my-4">
-            {v.wind && (
-              <div className="bg-white rounded-xl p-4 border border-slate-200">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                  <Icon name="wind" size={14} />
-                  Arah angin
-                </div>
-                <div className="text-sm text-slate-800">
-                  <strong className="capitalize">{compass(v.wind.bearingDeg)}</strong> ·{' '}
-                  {Math.round(v.wind.speedKmh)} km/jam
-                </div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Sektor potensi hujan abu ke arah tersebut.
-                </div>
-              </div>
-            )}
-            {v.danger && v.danger.sectors.length > 0 && (
-              <div className="bg-white rounded-xl p-4 border border-slate-200">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                  <Icon name="alert" size={14} />
-                  Sektor bahaya (VAR)
-                </div>
-                <div className="text-sm text-slate-800">
-                  {v.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')}
-                </div>
-                <div className="text-xs text-slate-500 mt-0.5">Rekomendasi resmi MAGMA.</div>
-              </div>
-            )}
-          </div>
-
-          {v.stage === 'SIAGA' && (
-            <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
-              <div className="flex items-center gap-2 font-semibold text-slate-800 mb-3">
-                <Icon name="shield" size={16} className="text-slate-500" />
-                Mengapa belum evakuasi?
-              </div>
-              <ul className="text-sm text-slate-600 space-y-2">
-                {[
-                  'Status resmi MAGMA belum mencapai Level IV (Awas).',
-                  'Belum ada Volcano Event Notice (VEN) erupsi baru untuk gunung ini.',
-                  'Indikator Eskalasi hanya memicu tahap SIAGA — keputusan evakuasi tetap dari otoritas resmi.',
-                ].map((t) => (
-                  <li key={t} className="flex items-start gap-2.5">
-                    <Icon name="check" size={15} className="mt-0.5 shrink-0 text-slate-400" />
-                    <span>{t}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          ) : (
+            <Link to="/" className="block text-sm text-cyan-700 hover:underline">
+              Daftarkan nomor WhatsApp Anda →
+            </Link>
           )}
 
-          {v.stage === 'SIAGA' && resident && checklist.length > 0 && (
-            <div className="bg-white rounded-xl p-5 my-4 border border-slate-200">
-              <div className="flex items-center gap-2 font-semibold text-slate-800 mb-3">
-                <Icon name="route" size={16} className="text-slate-500" />
-                Checklist kesiapan
-              </div>
-              <div className="space-y-2">
+          {mine && (
+            <>
+              <PanelTitle icon="alert" className="mt-6">
+                Gunung Anda
+              </PanelTitle>
+              <MyVolcanoCard v={mine} distKm={distToCraterKm} />
+            </>
+          )}
+
+          <PanelTitle icon="globe" className="mt-6">
+            Gunung Lain Terpantau
+          </PanelTitle>
+          <div className="space-y-1.5">
+            {others.length === 0 && <div className="text-xs text-slate-400 px-1">Tidak ada.</div>}
+            {others.map((v) => (
+              <OtherVolcanoRow key={v.code} v={v} />
+            ))}
+          </div>
+        </aside>
+
+        {/* Panel tengah — peta situasi */}
+        <main className="relative min-h-[60vh] lg:min-h-0 order-1 lg:order-2 flex flex-col bg-slate-100">
+          <div className="flex-1 min-h-[380px]">
+            <SituationMap mine={mine} resident={resident} teas={teas ?? []} />
+          </div>
+        </main>
+
+        {/* Panel kanan — peringatan & checklist kesiapan */}
+        <aside className="border-l border-slate-200 bg-white flex flex-col min-h-0 order-3 overflow-y-auto">
+          <PanelTitle icon="alert">Peringatan Aktif</PanelTitle>
+          <div className="px-4">
+            <ActiveAlertView mine={mine} />
+          </div>
+
+          {mine?.stage === 'SIAGA' && resident && checklist.length > 0 && (
+            <>
+              <PanelTitle icon="shield" className="mt-6">
+                Checklist Kesiapan
+              </PanelTitle>
+              <div className="px-4 space-y-2 pb-4">
                 {checklist.map((it) => (
-                  <label key={it.item} className="flex items-center gap-3 text-sm text-slate-700 cursor-pointer">
+                  <label
+                    key={it.item}
+                    className="flex items-center gap-3 text-sm text-slate-700 cursor-pointer p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition"
+                  >
                     <input
                       type="checkbox"
                       defaultChecked={it.checked === 1}
@@ -326,27 +245,273 @@ function VolcanoCard({
                           { item: it.item, checked: e.target.checked },
                         ).catch(() => {});
                       }}
-                      className="w-5 h-5 rounded border-slate-300 text-magma-600 focus:ring-magma-500"
+                      className="w-5 h-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                      style={{ accentColor: OPS }}
                     />
                     {it.item}
                   </label>
                 ))}
               </div>
-            </div>
+            </>
           )}
+        </aside>
+      </div>
 
-          {v.stage === 'EVAKUASI' && resident && (
-            <Link
-              to={`/evakuasi/${resident.token}`}
-              className="group flex items-center justify-center gap-2 mt-4 px-6 py-4 rounded-xl bg-red-600 text-white font-bold text-lg hover:bg-red-500 transition"
-            >
-              <Icon name="route" size={20} />
-              Lihat rute evakuasi saya
-              <Icon name="arrow-right" size={20} className="group-hover:translate-x-1 transition-transform" />
-            </Link>
+      {/* Attribution bar — Ketentuan Teknis §8 */}
+      <div className="shrink-0 px-4 py-1.5 bg-white border-t border-slate-200 text-[10px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span>
+          Sumber: MAGMA Indonesia, PVMBG
+          {dataSource?.lastFetchedAt && (
+            <span className="ml-1">
+              · data {new Date(dataSource.lastFetchedAt).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })} WIB
+            </span>
           )}
-        </>
+        </span>
+        <span>Indikator Eskalasi: himbauan dini rule-based, bukan prediksi erupsi</span>
+        <span>Bukan kanal peringatan resmi PVMBG</span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- peta situasi warga ---------------- */
+
+function SituationMap({
+  mine,
+  resident,
+  teas,
+}: {
+  mine: VolcanoView | null;
+  resident: PantauData['resident'];
+  teas: { id: string; name: string; lat: number; lng: number; capacity: number }[];
+}) {
+  if (!mine) {
+    return (
+      <div className="h-full grid place-items-center text-slate-400 text-sm">
+        Belum ada gunung api terpantau.
+      </div>
+    );
+  }
+
+  const windBearing = mine.wind?.bearingDeg ?? 135;
+  const dangerKm = mine.danger?.radiusKm ?? 5;
+  const sectorReachKm = mine.danger?.sectors?.length
+    ? Math.max(...mine.danger.sectors.map((s) => s.reachKm))
+    : dangerKm * 2.2;
+
+  const markers: MapMarker[] = [
+    { id: 'kawah', lng: mine.lng, lat: mine.lat, color: MAP_COLORS.danger, label: mine.name, icon: '▲' },
+  ];
+  if (resident) {
+    markers.push({
+      id: 'rumah',
+      lng: resident.lng,
+      lat: resident.lat,
+      color: '#0284c7',
+      label: 'Rumah Anda',
+      icon: '●',
+    });
+  }
+  for (const t of teas) {
+    markers.push({ id: `tea-${t.id}`, lng: t.lng, lat: t.lat, color: MAP_COLORS.tea, label: t.name, icon: '⌂' });
+  }
+
+  const polys: MapPoly[] = [
+    { id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 },
+    {
+      id: 'ash',
+      kind: 'polygon',
+      coords: wedgePolygon({ lng: mine.lng, lat: mine.lat }, windBearing, 30, sectorReachKm, 32),
+      color: MAP_COLORS.ash,
+      fillOpacity: 0.3,
+      weight: 1,
+    },
+  ];
+
+  const legend: LegendItem[] = [
+    { color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` },
+    { color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' },
+    { color: MAP_COLORS.tea, label: 'Posko pengungsian' },
+    { color: '#0284c7', label: 'Rumah Anda' },
+  ];
+
+  return (
+    <div className="relative h-full">
+      <LeafletMap
+        markers={markers}
+        polys={polys}
+        legend={legend}
+        fitToContent
+        center={[mine.lng, mine.lat]}
+        zoom={10}
+        height="100%"
+        className="h-full"
+      />
+    </div>
+  );
+}
+
+/* ---------------- panel kiri: kartu gunung warga ---------------- */
+
+function MyVolcanoCard({ v, distKm }: { v: VolcanoView; distKm?: number | null }) {
+  return (
+    <div
+      className={`rounded-lg border p-3.5 ${
+        v.stage === 'EVAKUASI' ? 'bg-red-50 border-red-300' : v.stage === 'SIAGA' ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+          <span
+            className="grid place-items-center w-7 h-7 rounded text-white text-xs"
+            style={{
+              backgroundColor: v.stage === 'EVAKUASI' ? '#dc2626' : v.stage === 'SIAGA' ? '#d97706' : '#059669',
+            }}
+          >
+            <Icon name="volcano" size={14} />
+          </span>
+          {v.name}
+        </span>
+        <StagePill stage={v.stage} />
+      </div>
+
+      <div className="space-y-1 text-xs">
+        <Row label="Tingkat resmi" value={v.levelLabel} />
+        {v.levelSince && <Row label="Berlaku sejak" value={fmtTime(v.levelSince)} />}
+        {distKm != null && <Row label="Rumah → kawah" value={`${distKm.toFixed(1)} km`} />}
+        {v.wind && <Row label="Arah angin" value={`${compass(v.wind.bearingDeg)} · ${Math.round(v.wind.speedKmh)} km/j`} />}
+        {v.danger && <Row label="Radius bahaya" value={`${v.danger.radiusKm} km`} />}
+        {v.danger && v.danger.sectors.length > 0 && (
+          <Row label="Sektor abu" value={v.danger.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')} />
+        )}
+      </div>
+
+      {(v.stage === 'SIAGA' || v.stage === 'EVAKUASI') && (
+        <div className="mt-3 pt-3 border-t border-slate-200/60">
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Indikator Eskalasi</span>
+            <span className="text-xs font-bold tabular-nums" style={{ color: OPS }}>{v.indexScore}/100</span>
+          </div>
+          <div className="flex h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all"
+              style={{ width: `${v.indexScore}%`, backgroundColor: v.indexScore > 60 ? '#f59e0b' : OPS }}
+            />
+          </div>
+          <div className="text-[10px] text-slate-400 mt-1.5">Indeks rule-based dari data MAGMA — himbauan dini, bukan prediksi erupsi.</div>
+        </div>
       )}
+
+      {v.stage === 'EVAKUASI' && (
+        <div className="mt-3 p-2.5 rounded-md bg-red-100 border border-red-200 text-xs text-red-800">
+          <strong>Segera evakuasi.</strong> Ikuti rute yang tertera di tautan evakuasi Anda.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OtherVolcanoRow({ v }: { v: VolcanoView }) {
+  const dot = v.stage === 'EVAKUASI' ? 'bg-red-500' : v.stage === 'SIAGA' ? 'bg-amber-500' : 'bg-emerald-500';
+  return (
+    <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
+      <span className="flex items-center gap-2 text-sm text-slate-700">
+        <span className={`inline-block w-2 h-2 rounded-full ${dot} ${v.stage === 'EVAKUASI' ? 'animate-pulse' : ''}`} />
+        {v.name}
+      </span>
+      <span className="text-[11px] text-slate-500">{v.levelLabel}</span>
+    </div>
+  );
+}
+
+/* ---------------- panel kanan: peringatan ---------------- */
+
+function ActiveAlertView({ mine }: { mine: VolcanoView | null }) {
+  if (!mine || mine.stage === 'NORMAL') {
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 flex items-start gap-2.5">
+        <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+          <Icon name="check" size={17} />
+        </span>
+        <div>
+          <div className="font-semibold text-emerald-900 text-sm">Kondisi normal</div>
+          <div className="text-xs text-emerald-700 mt-0.5">
+            {mine ? `${mine.name}: belum ada himbauan aktif. Halaman ini diperbarui otomatis dari MAGMA.` : 'Belum ada gunung terpantau.'}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`rounded-lg border p-3.5 ${
+        mine.stage === 'EVAKUASI' ? 'bg-red-50 border-red-300' : 'bg-amber-50 border-amber-300'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <span className="flex items-center gap-2 font-bold text-sm text-slate-800">
+          <Icon name="alert" size={15} className={mine.stage === 'EVAKUASI' ? 'text-red-500' : 'text-amber-500'} />
+          {mine.name}
+        </span>
+        <StagePill stage={mine.stage} />
+      </div>
+      <div className="space-y-1 text-xs">
+        <Row label="Status resmi" value={mine.levelLabel} />
+        {mine.since && <Row label="Berlaku sejak" value={fmtTime(mine.since)} />}
+        {mine.wind && <Row label="Arah angin" value={`${compass(mine.wind.bearingDeg)} · ${Math.round(mine.wind.speedKmh)} km/j`} />}
+        {mine.danger && mine.danger.sectors.length > 0 && (
+          <Row label="Sektor terdampak" value={mine.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')} />
+        )}
+      </div>
+      {mine.stage === 'SIAGA' && (
+        <div className="mt-3 pt-2.5 border-t border-amber-200 text-[11px] text-amber-800 space-y-1">
+          <div className="flex items-start gap-1.5">
+            <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+            <span>Anda akan menerima himbauan via WhatsApp jika kondisi meningkat.</span>
+          </div>
+          <div className="flex items-start gap-1.5">
+            <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+            <span>Keputusan evakuasi tetap dari otoritas setempat.</span>
+          </div>
+        </div>
+      )}
+      {mine.stage === 'EVAKUASI' && (
+        <div className="mt-3 pt-2.5 border-t border-red-200 text-[11px] text-red-800 flex items-start gap-1.5">
+          <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+          <span>Buka tautan evakuasi personal Anda untuk rute yang menghindari sektor hujan abu.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- komponen kecil ---------------- */
+
+function PanelTitle({
+  icon,
+  children,
+  className = '',
+}: {
+  icon: React.ComponentProps<typeof Icon>['name'];
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-3 py-2 rounded-md mb-3 ${className}`}
+      style={{ backgroundColor: `${OPS}14`, color: OPS }}
+    >
+      <Icon name={icon} size={14} />
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="text-slate-400 shrink-0">{label}</span>
+      <span className="text-slate-700 text-right font-medium capitalize">{value}</span>
     </div>
   );
 }
@@ -354,6 +519,14 @@ function VolcanoCard({
 function compass(bearing: number): string {
   const dirs = ['utara', 'timur laut', 'timur', 'tenggara', 'selatan', 'barat daya', 'barat', 'barat laut'];
   return dirs[Math.round(((bearing % 360) / 45)) % 8];
+}
+
+function fmtTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
 }
 
 function voiceLabel(lang: string): string {

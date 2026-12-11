@@ -198,6 +198,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               SSE: {state.subscribers.admin} admin · {state.subscribers.pantau} warga
             </span>
+            <ExportMenu />
             <Link to="/" className="hover:text-slate-700 inline-flex items-center gap-1.5">
               <Icon name="arrow-right" size={13} className="rotate-180" />
               Beranda
@@ -329,6 +330,81 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         <span>Indikator Eskalasi: himbauan dini rule-based, bukan prediksi erupsi</span>
         <span>Bukan kanal peringatan resmi PVMBG</span>
       </div>
+    </div>
+  );
+}
+
+function ExportMenu() {
+  const [open, setOpen] = useState(false);
+  const [token] = useState(() => sessionStorage.getItem('mg-admin') ?? '');
+
+  async function download(format: 'md' | 'csv' | 'json') {
+    setOpen(false);
+    const res = await fetch(`/api/admin/export?format=${format}`, {
+      headers: { 'x-admin-token': token },
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download =
+      res.headers.get('Content-Disposition')?.split('filename=')[1]?.replace(/"/g, '') ??
+      `magma-guard-rangkuman.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-medium transition"
+      >
+        <Icon name="download" size={13} />
+        Ekspor
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-full mt-1 z-50 w-60 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
+            <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
+              Unduh rangkuman dashboard
+            </div>
+            <button
+              onClick={() => download('md')}
+              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700"
+            >
+              <Icon name="download" size={14} className="text-cyan-700" />
+              <span>
+                Laporan (Markdown)
+                <span className="block text-[11px] text-slate-400">Naratif terbaca — untuk briefing</span>
+              </span>
+            </button>
+            <button
+              onClick={() => download('csv')}
+              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+            >
+              <Icon name="download" size={14} className="text-cyan-700" />
+              <span>
+                Tabel (CSV)
+                <span className="block text-[11px] text-slate-400">Buka di Excel/Sheets</span>
+              </span>
+            </button>
+            <button
+              onClick={() => download('json')}
+              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+            >
+              <Icon name="download" size={14} className="text-cyan-700" />
+              <span>
+                Mentah (JSON)
+                <span className="block text-[11px] text-slate-400">Integrasi sistem lain</span>
+              </span>
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

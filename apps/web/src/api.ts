@@ -28,6 +28,8 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 export interface VolcanoView {
   code: string;
   name: string;
+  lat: number;
+  lng: number;
   level: number;
   levelLabel: string;
   levelSince: string | null;
@@ -61,6 +63,8 @@ export interface PantauData {
   volcanoes: VolcanoView[];
   checklist: { item: string; checked: number; checked_at: string | null }[];
   dataSource?: DataSourceStatus;
+  teas?: { id: string; name: string; lat: number; lng: number; capacity: number }[];
+  distToCraterKm?: number | null;
 }
 
 export interface RouteView {
