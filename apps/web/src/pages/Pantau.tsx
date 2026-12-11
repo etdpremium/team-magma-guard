@@ -6,7 +6,9 @@ import { StagePill, DonutScore, HBarChart } from '../components/charts.js';
 
 export default function Pantau() {
   const [params] = useSearchParams();
-  const token = params.get('t') ?? '';
+  const token =
+    params.get('t') ??
+    (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('mg-token') ?? '' : '');
   const [data, setData] = useState<PantauData | null>(null);
   const [updated, setUpdated] = useState<string | null>(null);
   const [tick, setTick] = useState(0);

@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { apiGet, type VolcanoView } from '../api.js';
 import Icon from '../components/Icon.js';
 import { StagePill } from '../components/charts.js';
-
 interface PantauLite {
   volcanoes: VolcanoView[];
 }
@@ -64,6 +63,13 @@ export default function Landing() {
               >
                 <Icon name="users" size={18} />
                 Daftar sebagai warga
+              </Link>
+              <Link
+                to="/masuk"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-white/5 hover:bg-white/10 transition font-semibold border border-white/15"
+              >
+                <Icon name="arrow-right" size={18} />
+                Masuk
               </Link>
               <Link
                 to="/admin"

@@ -61,6 +61,22 @@ export function buildApp(ctx: AppContext): Hono {
     }
   });
 
+  // ---------- warga login by WhatsApp number (/masuk) ----------
+  app.post('/api/masuk', async (c) => {
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { phone?: string };
+      const phone = String(body.phone ?? '').replace(/[^0-9]/g, '');
+      if (!/^6[0-9]{8,15}$/.test(phone)) {
+        return c.json({ error: 'Nomor tidak valid. Format: 62xxxxxxxxxxx.' }, 400);
+      }
+      const r = repo.residentByPhone(phone);
+      if (!r) return c.json({ error: 'Nomor Anda belum terdaftar. Silakan daftar terlebih dahulu.' }, 404);
+      return c.json({ ok: true, token: r.token, name: r.name });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
   app.get('/api/resident/:token', (c) => {
     const r = repo.residentByToken(c.req.param('token'));
     if (!r) return c.json({ error: 'Token tidak ditemukan' }, 404);

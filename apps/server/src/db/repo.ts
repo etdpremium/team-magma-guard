@@ -138,6 +138,9 @@ export class Repo {
   residentByToken(token: string): ResidentRow | null {
     return this.db.get<ResidentRow>(`SELECT * FROM resident WHERE token = ?`, token);
   }
+  residentByPhone(phone: string): ResidentRow | null {
+    return this.db.get<ResidentRow>(`SELECT * FROM resident WHERE phone = ? ORDER BY created_at LIMIT 1`, phone);
+  }
   upsertResident(r: Omit<ResidentRow, 'created_at' | 'status' | 'tea_id'>): void {
     this.db.run(
       `INSERT INTO resident (id,name,phone,lat,lng,voice_language,volcano_code,token,consent_at)
