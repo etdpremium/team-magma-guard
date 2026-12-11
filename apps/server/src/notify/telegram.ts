@@ -42,11 +42,9 @@ export class TelegramProvider {
     // Telegram men-download URL ini sendiri di servernya, sehingga voice note
     // sampai sebagai audio asli (bukan sekadar tautan). Tunnel publik wajib
     // berjalan saat pengiriman supaya URL blob dapat dijangkau Telegram.
-    return this.send('sendAudio', {
-      chat_id: this.cfg.telegramChatId,
-      audio: audioUrl,
-      caption: caption ?? '🔊 Voice note',
-    });
+    const payload: Record<string, unknown> = { chat_id: this.cfg.telegramChatId, audio: audioUrl };
+    if (caption) payload.caption = caption;
+    return this.send('sendAudio', payload);
   }
 
   private async send(method: string, payload: Record<string, unknown>): Promise<TgSendResult> {
