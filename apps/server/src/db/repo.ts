@@ -206,7 +206,13 @@ export class Repo {
       new Date().toISOString(),
     );
   }
-  markNotification(n: AlertNotificationRow, status: string, error: string | null, providerMsgId: string | null): void {
+  markNotification(
+    n: AlertNotificationRow,
+    status: string,
+    error: string | null,
+    providerMsgId: string | null,
+    provider = 'whatsapp',
+  ): void {
     const now = new Date().toISOString();
     this.db.run(
       `UPDATE alert_notification SET status = ?, attempts = ?, sent_at = ?, next_try_at = ? WHERE id = ?`,
@@ -214,10 +220,10 @@ export class Repo {
     );
     this.db.run(
       `INSERT INTO delivery_log (id,notification_id,provider,provider_message_id,status,error) VALUES (?,?,?,?,?,?)`,
-      cryptoRandom(), n.id, 'whatsapp', providerMsgId, status, error,
+      cryptoRandom(), n.id, provider, providerMsgId, status, error,
     );
   }
-  failNotification(n: AlertNotificationRow, error: string): void {
+  failNotification(n: AlertNotificationRow, error: string, provider = 'whatsapp'): void {
     const backoffMin = Math.min(30, 2 ** n.attempts);
     const next = new Date(Date.now() + backoffMin * 60_000).toISOString();
     this.db.run(
@@ -226,7 +232,7 @@ export class Repo {
     );
     this.db.run(
       `INSERT INTO delivery_log (id,notification_id,provider,provider_message_id,status,error) VALUES (?,?,?,?,?,?)`,
-      cryptoRandom(), n.id, 'whatsapp', null, 'failed', error,
+      cryptoRandom(), n.id, provider, null, 'failed', error,
     );
   }
   notificationsForEvent(eventId: string): AlertNotificationRow[] {

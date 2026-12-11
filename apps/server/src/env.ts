@@ -12,6 +12,10 @@ export interface AppConfig {
   waAccessToken: string;
   waPhoneNumberId: string;
   waEnabled: boolean;
+  /** Channel notifikasi: whatsapp (default) atau telegram (cadangan demo) */
+  notifyProvider: 'whatsapp' | 'telegram';
+  telegramBotToken: string;
+  telegramChatId: string;
   groqApiKey: string;
   groqModel: string;
   groqModelFast: string;
@@ -59,6 +63,9 @@ export function loadConfig(env: EnvLike): AppConfig {
     waAccessToken: str(env, 'WA_ACCESS_TOKEN'),
     waPhoneNumberId: str(env, 'WA_PHONE_NUMBER_ID'),
     waEnabled: bool(env, 'WA_ENABLED', false),
+    notifyProvider: (str(env, 'NOTIFY_PROVIDER', 'whatsapp') as 'whatsapp' | 'telegram'),
+    telegramBotToken: str(env, 'TELEGRAM_BOT_TOKEN'),
+    telegramChatId: str(env, 'TELEGRAM_CHAT_ID'),
     groqApiKey: str(env, 'GROQ_API_KEY'),
     groqModel: str(env, 'GROQ_MODEL', 'openai/gpt-oss-120b'),
     groqModelFast: str(env, 'GROQ_MODEL_FAST', 'qwen/qwen3.8-27b'),

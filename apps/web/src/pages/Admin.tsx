@@ -97,6 +97,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
   const [log, setLog] = useState<string[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
   const [tab, setTab] = useState<'hazard' | 'delivery'>('hazard');
+  const [panel, setPanel] = useState<'status' | 'map' | 'alerts'>('map');
 
   useEffect(() => {
     const es = new EventSource(sseUrl('admin'));
@@ -156,7 +157,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
   const simCount = state.deliveryLog.filter((d) => d.status === 'simulated').length;
 
   return (
-    <div className="min-h-full lg:h-full lg:overflow-hidden flex flex-col bg-slate-100 text-slate-800">
+    <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-100 text-slate-800 overflow-hidden">
       {/* Header */}
       <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
         <div className="flex items-center justify-between flex-wrap gap-3">
@@ -169,10 +170,10 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
             </span>
             <div>
               <h1 className="text-lg font-bold leading-tight">MAGMA-Guard Command Center</h1>
-              <p className="text-[11px] text-slate-400">Sistem Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
+              <p className="text-[11px] text-slate-500">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
             </div>
           </div>
-          <div className="flex items-center gap-4 text-xs text-slate-500">
+          <div className="flex items-center gap-3 text-xs text-slate-500">
             {state.dataSource && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
@@ -182,7 +183,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 }`}
                 title={
                   state.dataSource.lastFetchedAt
-                    ? `Data ${new Date(state.dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB`
+                    ? `Data diambil ${new Date(state.dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB`
                     : 'Belum ada data'
                 }
               >
@@ -191,12 +192,12 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                     state.dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
                   }`}
                 />
-                {state.dataSource.live ? 'MAGMA LIVE' : 'SNAPSHOT'}
+                {state.dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5">
+            <span className="hidden md:inline-flex items-center gap-1.5">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              SSE: {state.subscribers.admin} admin · {state.subscribers.pantau} warga
+              {state.subscribers.admin} admin · {state.subscribers.pantau} warga terhubung
             </span>
             <ExportMenu />
             <Link to="/" className="hover:text-slate-700 inline-flex items-center gap-1.5">
@@ -207,30 +208,59 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         </div>
       </header>
 
-      {/* Counter bar */}
-      <div className="shrink-0 flex items-stretch overflow-x-auto border-b border-slate-200 text-xs" style={{ backgroundColor: OPS_DARK }}>
-        {[
-          ['Gunung Terpantau', pantau.length],
+      {/* Counter bar — putih & ringan; di HP jadi ubin 2-baris agar utuh tanpa scroll */}
+      <div className="shrink-0 grid grid-cols-4 lg:flex lg:overflow-x-auto border-b border-slate-200 bg-white text-xs">
+        {([
+          ['Gunung Api', pantau.length],
           ['Siaga', siagaCount],
           ['Evakuasi', evakuasiCount],
           ['VEN', venCount],
-          ['Warga Terdaftar', state.residents.length],
-          ['Notifikasi', sentCount],
-          ['TEA Aktif', 8],
+          ['Warga', state.residents.length],
+          ['Terkirim', sentCount],
+          ['Posko', 8],
           ['Simulasi', simCount],
-        ].map(([label, n]) => (
-          <div key={String(label)} className="flex items-center gap-2 px-4 py-2.5 border-r border-white/40 whitespace-nowrap">
-            <span className="font-bold tabular-nums text-base text-white">{n}</span>
-            <span className="text-cyan-100/80">{label}</span>
+        ] as const).map(([label, n]) => (
+          <div
+            key={String(label)}
+            className="flex flex-col lg:flex-row lg:items-baseline gap-0.5 lg:gap-1.5 px-3 lg:px-4 py-2 border-r border-slate-100"
+          >
+            <span className="font-bold tabular-nums text-slate-900 text-base leading-none">{n}</span>
+            <span className="text-slate-500 font-medium text-[10px] lg:text-xs">{label}</span>
           </div>
         ))}
       </div>
 
-      {/* 3-column dashboard body */}
+      {/* Tab panel khusus mobile — konsep satu layar tanpa scroll vertikal */}
+      <div className="lg:hidden shrink-0 flex border-b border-slate-200 bg-white">
+        {([
+          ['status', 'Status', 'activity'],
+          ['map', 'Peta', 'globe'],
+          ['alerts', 'Peringatan', 'alert'],
+        ] as const).map(([key, label, icon]) => (
+          <button
+            key={key}
+            onClick={() => setPanel(key)}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wide border-b-2 transition ${
+              panel === key
+                ? 'text-cyan-700 border-cyan-500 bg-cyan-50/50'
+                : 'text-slate-400 border-transparent hover:text-slate-600'
+            }`}
+          >
+            <Icon name={icon} size={14} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 3-column dashboard body (mobile: tampil sesuai tab terpilih) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-[280px_1fr_320px] min-h-0">
-        {/* Left panel — hazard list */}
-        <aside className="border-r border-slate-200 bg-white overflow-y-auto p-4 order-2 lg:order-1 min-h-0">
-          <PanelTitle icon="alert">Status &amp; Darurat</PanelTitle>
+        {/* Left panel — status & aksi gunung */}
+        <aside
+          className={`border-r border-slate-200 bg-white overflow-y-auto p-4 min-h-0 order-2 lg:order-1 ${
+            panel === 'status' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <PanelTitle icon="alert">Status &amp; Aksi Cepat</PanelTitle>
           <div className="space-y-1.5">
             {pantau.map((v) => (
               <button
@@ -246,18 +276,19 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                   <span className="font-semibold text-sm">{v.name}</span>
                   <StageChip stage={v.stage} />
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1.5">
+                <div className="text-[11px] text-slate-600 mt-1.5 flex items-center gap-1.5">
                   <Icon name="activity" size={12} />
-                  {v.levelLabel} · Indikator {v.indexScore}/100
+                  <span className="font-medium">{v.levelLabel}</span>
+                  <span className="text-slate-400">· Indikator {v.indexScore}/100</span>
                 </div>
                 {v.wind && (
-                  <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
+                  <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
                     <Icon name="wind" size={12} />
-                    Angin ke <span className="capitalize text-slate-700">{compass(v.wind.bearingDeg)}</span>
+                    Angin ke <span className="capitalize text-slate-700 font-medium">{compass(v.wind.bearingDeg)}</span>
                   </div>
                 )}
                 <div className="flex gap-1.5 mt-2.5">
-                  <SimBtn disabled={busy} onClick={() => simulate('level', v.code, { level: 3 })} label="Level III" />
+                  <SimBtn disabled={busy} onClick={() => simulate('level', v.code, { level: 3 })} label="Naik Level" />
                   <SimBtn disabled={busy} onClick={() => simulate('eruption', v.code)} label="Erupsi" className="bg-red-700" />
                   <SimBtn disabled={busy} onClick={() => simulate('decay', v.code)} label="Aman" className="bg-emerald-700" />
                 </div>
@@ -266,7 +297,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           </div>
 
           <PanelTitle icon="route" className="mt-6">
-            Titik Kumpul (TEA)
+            Posko &amp; Warga Terdaftar
           </PanelTitle>
           <div className="space-y-1.5 text-xs">
             {state.residents.slice(0, 6).map((r) => (
@@ -278,7 +309,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-700 truncate">{r.name}</span>
                   {r.voice_language !== 'none' && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-300 font-semibold">
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-700 font-semibold">
                       {r.voice_language.toUpperCase()}
                     </span>
                   )}
@@ -290,20 +321,28 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         </aside>
 
         {/* Center — map */}
-        <main className="relative min-h-[70vh] lg:min-h-0 order-1 lg:order-2 flex flex-col bg-slate-100">
+        <main
+          className={`relative min-h-[60vh] lg:min-h-0 order-1 lg:order-2 flex flex-col bg-slate-100 ${
+            panel === 'map' ? 'block' : 'hidden lg:flex'
+          }`}
+        >
           <div className="flex-1 min-h-[420px]">
             <SituationMap pantau={pantau} focused={focused} />
           </div>
         </main>
 
         {/* Right panel — alerts */}
-        <aside className="border-l border-slate-200 bg-white flex flex-col min-h-0 order-3">
+        <aside
+          className={`border-l border-slate-200 bg-white flex flex-col min-h-0 order-3 ${
+            panel === 'alerts' ? 'block' : 'hidden lg:flex'
+          }`}
+        >
           <div className="flex border-b border-slate-200 shrink-0">
             <TabBtn active={tab === 'hazard'} onClick={() => setTab('hazard')} icon="alert">
               Peringatan Aktif
             </TabBtn>
             <TabBtn active={tab === 'delivery'} onClick={() => setTab('delivery')} icon="send">
-              Delivery Log
+              Riwayat Pengiriman
             </TabBtn>
           </div>
           <div className="flex-1 overflow-y-auto p-4">

@@ -58,6 +58,14 @@ body {
 }
 .mg-pin-label:empty { display: none; }
 
+/* Di layar sempit (HP), label pin disembunyikan agar marker tak saling menutupi.
+   Warna pin dijelaskan oleh legenda peta. */
+@media (max-width: 639px) {
+  .mg-pin-label { display: none; }
+  .mg-pin { transform: translateY(-20px); }
+  .mg-pin-badge { width: 30px; height: 30px; font-size: 13px; }
+}
+
 /* Smooth SSE-driven value transitions */
 .fade-in { animation: fadeIn .35s ease forwards; }
 @keyframes fadeIn {

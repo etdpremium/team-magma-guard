@@ -8,12 +8,19 @@ import type { Repo, ResidentRow, VolcanoRow } from '../db/repo.js';
 import type { EngineDecision } from './state.js';
 import type { MessageComposer } from '../notify/composer.js';
 import type { WhatsAppProvider } from '../notify/whatsapp.js';
+import type { TelegramProvider } from '../notify/telegram.js';
 import type { BlobStore } from '../blobs.js';
 import { LEVEL_NAMES } from '@magma-guard/shared';
 import { compassDir } from '@magma-guard/shared';
 import { SseBus } from './sse.js';
 import { RoutingEngine } from '../routing/engine.js';
 import { fetchOsrmRoute } from '../routing/osrm.js';
+
+/** Abstraksi channel notifikasi — WhatsApp & Telegram keduanya memenuhi ini. */
+export interface NotifyProvider {
+  sendText(to: string, body: string): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
+  sendAudio(to: string, audioUrl: string, caption?: string): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
+}
 
 export class Dispatcher {
   private routing: RoutingEngine;
@@ -25,6 +32,8 @@ export class Dispatcher {
     private readonly wa: WhatsAppProvider,
     private readonly blobs: BlobStore,
     private readonly bus: typeof SseBus,
+    private readonly channel: NotifyProvider = wa,
+    private readonly channelName: string = cfg.notifyProvider,
   ) {
     this.routing = new RoutingEngine({ osrmBaseUrl: cfg.osrmBaseUrl, fetchRoute: fetchOsrmRoute });
   }
@@ -115,17 +124,17 @@ export class Dispatcher {
       ).find((r) => r.id === n.resident_id);
       if (!resident) continue;
 
-      const result = await this.wa.sendText(resident.phone, n.text);
+      const result = await this.channel.sendText(resident.phone, n.text);
       if (result.ok) {
-        this.repo.markNotification(n, result.simulated ? 'simulated' : 'sent', null, result.messageId);
+        this.repo.markNotification(n, result.simulated ? 'simulated' : 'sent', null, result.messageId, this.channelName);
         sent++;
         if (n.voice_url) {
           // Voice note follows the text (Rule R7: text first, voice second).
           const voiceUrl = n.voice_url.startsWith('http') ? n.voice_url : `${this.cfg.publicBaseUrl}${n.voice_url}`;
-          await this.wa.sendAudio(resident.phone, voiceUrl).catch(() => null);
+          await this.channel.sendAudio(resident.phone, voiceUrl).catch(() => null);
         }
       } else {
-        this.repo.failNotification(n, result.error ?? 'unknown');
+        this.repo.failNotification(n, result.error ?? 'unknown', this.channelName);
       }
     }
     return sent;

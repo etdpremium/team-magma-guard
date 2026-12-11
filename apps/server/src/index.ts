@@ -14,8 +14,10 @@ import { Repo } from './db/repo.js';
 import { GroqClient } from './notify/groq.js';
 import { ElevenLabsClient } from './notify/tts.js';
 import { WhatsAppProvider } from './notify/whatsapp.js';
+import { TelegramProvider } from './notify/telegram.js';
 import { MessageComposer } from './notify/composer.js';
 import { Dispatcher } from './engine/dispatcher.js';
+import type { NotifyProvider } from './engine/dispatcher.js';
 import { Poller } from './engine/poller.js';
 import { buildApp } from './http/app.js';
 import { SseBus } from './engine/sse.js';
@@ -48,8 +50,10 @@ async function main(): Promise<void> {
   const groq = new GroqClient(cfg);
   const tts = new ElevenLabsClient(cfg);
   const wa = new WhatsAppProvider(cfg);
+  const tg = new TelegramProvider(cfg);
   const composer = new MessageComposer(cfg, groq, tts, blobs);
-  const dispatcher = new Dispatcher(cfg, repo, composer, wa, blobs, SseBus);
+  const channel: NotifyProvider = cfg.notifyProvider === 'telegram' ? tg : wa;
+  const dispatcher = new Dispatcher(cfg, repo, composer, wa, blobs, SseBus, channel, cfg.notifyProvider);
   const poller = new Poller(cfg, repo, dispatcher);
 
   const app = buildApp({ cfg, repo, poller, dispatcher });

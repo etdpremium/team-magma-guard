@@ -86,9 +86,10 @@ function WargaDashboard({
   const others = volcanoes.filter((v) => v !== mine);
   const siagaCount = volcanoes.filter((v) => v.stage === 'SIAGA').length;
   const evakuasiCount = volcanoes.filter((v) => v.stage === 'EVAKUASI').length;
+  const [panel, setPanel] = useState<'profil' | 'map' | 'peringatan'>('map');
 
   const counters: [string, number | string, string][] = [
-    ['Gunung Terpantau', volcanoes.length, ''],
+    ['Gunung Api', volcanoes.length, ''],
     ['Siaga', siagaCount, ''],
     ['Evakuasi', evakuasiCount, ''],
     ['Posko Aman', teas?.length ?? 0, ''],
@@ -96,7 +97,7 @@ function WargaDashboard({
   ];
 
   return (
-    <div className="min-h-full bg-slate-50 flex flex-col">
+    <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-50 overflow-hidden">
       {/* Header — sesuai Command Center: badge sumber + jam update */}
       <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
         <div className="flex items-center justify-between flex-wrap gap-3">
@@ -106,7 +107,7 @@ function WargaDashboard({
             </span>
             <div>
               <h1 className="text-lg font-bold leading-tight text-slate-900">Pantauan Warga</h1>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500">
                 Himbauan dini otomatis dari MAGMA · {resident ? resident.name : 'umum'}
               </p>
             </div>
@@ -119,14 +120,14 @@ function WargaDashboard({
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
-                title={dataSource.lastFetchedAt ? `Data ${new Date(dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB` : 'Belum ada data'}
+                title={dataSource.lastFetchedAt ? `Data diambil ${new Date(dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB` : 'Belum ada data'}
               >
                 <span className={`inline-block w-2 h-2 rounded-full ${dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                {dataSource.live ? 'MAGMA LIVE' : 'SNAPSHOT'}
+                {dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
             {updated && (
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-slate-400">
                 <Icon name="clock" size={13} />
                 {updated}
               </span>
@@ -145,26 +146,49 @@ function WargaDashboard({
         </div>
       </header>
 
-      {/* Counter bar — bilah statistik seperti Command Center, warna teal lembut */}
-      <div
-        className="shrink-0 flex items-stretch overflow-x-auto border-b border-slate-200 text-xs"
-        style={{ backgroundColor: OPS }}
-      >
+      {/* Counter bar — putih & ringan; di HP jadi ubin 2-baris agar utuh tanpa scroll */}
+      <div className="shrink-0 grid grid-cols-3 sm:flex sm:overflow-x-auto border-b border-slate-200 bg-white text-xs">
         {counters.map(([label, n]) => (
           <div
             key={String(label)}
-            className="flex items-center gap-2 px-4 py-2.5 border-r border-white/40 whitespace-nowrap"
+            className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-1.5 px-3 sm:px-4 py-2 border-r border-slate-100"
           >
-            <span className="font-bold tabular-nums text-base text-white">{n}</span>
-            <span className="text-cyan-100/80">{label}</span>
+            <span className="font-bold tabular-nums text-slate-900 text-base leading-none">{n}</span>
+            <span className="text-slate-500 font-medium text-[10px] sm:text-xs">{label}</span>
           </div>
         ))}
       </div>
 
-      {/* Body 3-kolom */}
+      {/* Tab panel khusus mobile — satu layar tanpa scroll vertikal */}
+      <div className="lg:hidden shrink-0 flex border-b border-slate-200 bg-white">
+        {([
+          ['profil', 'Profil', 'users'],
+          ['map', 'Peta', 'globe'],
+          ['peringatan', 'Peringatan', 'alert'],
+        ] as const).map(([key, label, icon]) => (
+          <button
+            key={key}
+            onClick={() => setPanel(key)}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wide border-b-2 transition ${
+              panel === key
+                ? 'text-cyan-700 border-cyan-500 bg-cyan-50/50'
+                : 'text-slate-400 border-transparent hover:text-slate-600'
+            }`}
+          >
+            <Icon name={icon} size={14} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Body 3-kolom (mobile: tampil sesuai tab terpilih) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-[320px_1fr_320px] min-h-0">
         {/* Panel kiri — profil & gunung Anda */}
-        <aside className="border-r border-slate-200 bg-white overflow-y-auto p-4 order-2 lg:order-1 min-h-0">
+        <aside
+          className={`border-r border-slate-200 bg-white overflow-y-auto p-4 order-2 lg:order-1 min-h-0 ${
+            panel === 'profil' ? 'block' : 'hidden lg:block'
+          }`}
+        >
           <PanelTitle icon="users">Profil Saya</PanelTitle>
           {resident ? (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
@@ -212,14 +236,22 @@ function WargaDashboard({
         </aside>
 
         {/* Panel tengah — peta situasi */}
-        <main className="relative min-h-[60vh] lg:min-h-0 order-1 lg:order-2 flex flex-col bg-slate-100">
+        <main
+          className={`relative min-h-[60vh] lg:min-h-0 order-1 lg:order-2 flex flex-col bg-slate-100 ${
+            panel === 'map' ? 'block' : 'hidden lg:flex'
+          }`}
+        >
           <div className="flex-1 min-h-[380px]">
             <SituationMap mine={mine} resident={resident} teas={teas ?? []} />
           </div>
         </main>
 
         {/* Panel kanan — peringatan & checklist kesiapan */}
-        <aside className="border-l border-slate-200 bg-white flex flex-col min-h-0 order-3 overflow-y-auto">
+        <aside
+          className={`border-l border-slate-200 bg-white flex flex-col min-h-0 order-3 overflow-y-auto ${
+            panel === 'peringatan' ? 'block' : 'hidden lg:flex'
+          }`}
+        >
           <PanelTitle icon="alert">Peringatan Aktif</PanelTitle>
           <div className="px-4">
             <ActiveAlertView mine={mine} />
