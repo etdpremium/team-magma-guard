@@ -105,10 +105,8 @@ function WargaDashboard({
               <Icon name="volcano" size={22} />
             </span>
             <div>
-              <h1 className="text-lg font-bold leading-tight text-slate-900">Pantauan Warga</h1>
-              <p className="text-[11px] text-slate-500">
-                Himbauan dini otomatis dari MAGMA · {resident ? resident.name : 'umum'}
-              </p>
+              <h1 className="text-lg font-bold leading-tight text-slate-900">Team MAGMA Guard</h1>
+              <p className="text-[11px] text-slate-500">Himbauan dini otomatis dari MAGMA</p>
             </div>
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
@@ -131,19 +129,29 @@ function WargaDashboard({
                 {updated}
               </span>
             )}
+            <button
+              onClick={() => {
+                sessionStorage.removeItem('mg-token');
+                window.location.href = '/';
+              }}
+              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
+            >
+              <Icon name="logout" size={14} />
+              Keluar
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Counter bar — putih & ringan; di HP jadi ubin 2-baris agar utuh tanpa scroll */}
-      <div className="shrink-0 grid grid-cols-3 sm:flex sm:overflow-x-auto border-b border-slate-200 bg-white text-xs">
+      {/* Counter bar — satu baris; desktop: grid 5-kolom sejajar presisi */}
+      <div className="shrink-0 flex items-center overflow-x-auto sm:grid sm:grid-cols-5 border-b border-slate-200 bg-white text-xs">
         {counters.map(([label, n]) => (
           <div
             key={String(label)}
-            className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-1.5 px-3 sm:px-4 py-2 border-r border-slate-100"
+            className="flex items-center gap-2 px-3 sm:px-4 py-2.5 border-r border-slate-100 whitespace-nowrap sm:border-r last:border-r-0"
           >
             <span className="font-bold tabular-nums text-slate-900 text-base leading-none">{n}</span>
-            <span className="text-slate-500 font-medium text-[10px] sm:text-xs">{label}</span>
+            <span className="text-slate-500 font-medium text-[11px] sm:text-xs">{label}</span>
           </div>
         ))}
       </div>
@@ -197,16 +205,6 @@ function WargaDashboard({
                 <Icon name="volcano" size={12} />
                 Wilayah {mine?.name ?? '-'} · jarak {distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`} dari kawah
               </div>
-              <button
-                onClick={() => {
-                  sessionStorage.removeItem('mg-token');
-                  window.location.href = '/';
-                }}
-                className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-500 hover:text-slate-700 hover:border-slate-300 transition"
-              >
-                <Icon name="logout" size={13} />
-                Keluar
-              </button>
             </div>
           ) : (
             <Link to="/" className="block text-sm text-cyan-700 hover:underline">
@@ -263,7 +261,7 @@ function WargaDashboard({
           )}
 
           <PanelTitle icon="pin" className="mt-6">
-            Daftar Posko Pengungsian
+            Posko Pengungsian
           </PanelTitle>
           <div className="px-4 space-y-2">
             {(teas ?? []).length === 0 && (
@@ -384,7 +382,17 @@ function SituationMap({
     });
   }
   for (const t of teas) {
-    markers.push({ id: `tea-${t.id}`, lng: t.lng, lat: t.lat, color: MAP_COLORS.tea, label: t.name, icon: '⌂' });
+    markers.push({
+      id: `tea-${t.id}`,
+      lng: t.lng,
+      lat: t.lat,
+      color: MAP_COLORS.tea,
+      label: t.name,
+      icon: '⌂',
+      onClick: () => {
+        window.open(`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lng}`, '_blank', 'noopener,noreferrer');
+      },
+    });
   }
 
   const polys: MapPoly[] = [
