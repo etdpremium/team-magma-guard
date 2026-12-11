@@ -99,7 +99,7 @@ export class Dispatcher {
     });
 
     let voiceUrl: string | null = null;
-    if (message.voice && stage === 'EVAKUASI') {
+    if (message.voice) {
       const key = `voice/${r.id}-${stage}-${Date.now()}.opus`;
       voiceUrl = await this.blobs.put(key, message.voice, 'audio/ogg');
     }

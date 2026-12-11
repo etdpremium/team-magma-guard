@@ -60,7 +60,10 @@ export class MessageComposer {
     let voice: Uint8Array | null = null;
     let voiceExt: 'opus' | null = null;
 
-    if (input.stage === 'EVAKUASI' && input.voiceLang !== 'none') {
+    // Voice note dibangkitkan untuk setiap tahap (SIAGA maupun EVAKUASI)
+    // selama warga memilih bahasa daerah. Voice adalah upaya terbaik:
+    // jika gagal, teks tetap dikirim.
+    if (input.voiceLang !== 'none') {
       try {
         voice = await this.synthesize(input, text);
         voiceExt = 'opus';
