@@ -4,7 +4,7 @@ import Map, { Marker, Source, Layer, NavigationControl } from 'react-map-gl/mapl
 import type { Feature, Polygon, LineString } from 'geojson';
 import { apiGet, type EvakuasiData } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
-import { OSM_RASTER_STYLE, MAP_COLORS } from '../lib/mapStyle.js';
+import { OSM_LIGHT_STYLE, MAP_COLORS } from '../lib/mapStyle.js';
 import Icon from '../components/Icon.js';
 
 export default function Evakuasi() {
@@ -119,7 +119,7 @@ export default function Evakuasi() {
         <div className="rounded-2xl overflow-hidden shadow-xl bg-white border border-slate-200">
           <Map
             initialViewState={{ bounds }}
-            mapStyle={OSM_RASTER_STYLE as never}
+            mapStyle={OSM_LIGHT_STYLE as never}
             style={{ width: '100%', height: '60vh' }}
             attributionControl={{ compact: true }}
           >

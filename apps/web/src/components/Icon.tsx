@@ -31,7 +31,8 @@ export type IconName =
   | 'mute'
   | 'chart'
   | 'send'
-  | 'inbox';
+  | 'inbox'
+  | 'info';
 
 const PATHS: Record<IconName, string> = {
   volcano: 'M3 20h18M5 20l6-11 3.4 6.1L16 12l3 8M9 9l3-5 3 5',
@@ -56,6 +57,7 @@ const PATHS: Record<IconName, string> = {
   chart: 'M4 20V10m6 10V4m6 16v-7m4 7H3',
   send: 'M21 4 3 11l7 2.5L13 21l8-17Z',
   inbox: 'M3 12 6 4h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6Zm0 0h5l1.5 3h5L16 12h5',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5h.01M10.5 12h1.5v5h1.5',
 };
 
 export default function Icon({ name, className = '', size = 24 }: IconProps) {
