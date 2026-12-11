@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiGet, apiPost, sseUrl, type AdminState, type ResidentView, type VolcanoView } from '../api.js';
+import { apiGet, apiPost, sseUrl, type AdminState, type DataSourceStatus, type ResidentView, type VolcanoView } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
 import { MAP_COLORS } from '../lib/mapStyle.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
@@ -94,7 +94,6 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
   const [tab, setTab] = useState<'hazard' | 'delivery'>('hazard');
   const [panel, setPanel] = useState<'status' | 'map' | 'alerts'>('map');
@@ -154,7 +153,6 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
 
   async function realtimeTest(volcanoCode: string) {
     setBusy(true);
-    setLog((l) => [`${new Date().toLocaleTimeString('id-ID')} → tes realtime ${volcanoCode}`, ...l]);
     try {
       const res = await fetch('/api/admin/realtime-test', {
         method: 'POST',
@@ -175,7 +173,6 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
 
   async function simulate(kind: string, volcanoCode: string, extra?: Record<string, unknown>) {
     setBusy(true);
-    setLog((l) => [`${new Date().toLocaleTimeString('id-ID')} → ${kind} ${volcanoCode}`, ...l]);
     try {
       const res = await fetch('/api/admin/simulate', {
         method: 'POST',
@@ -211,21 +208,21 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
   return (
     <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-100 text-slate-800 overflow-hidden">
       {/* Header */}
-      <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3">
+      <header className="shrink-0 border-b border-slate-200 px-3 md:px-6 py-2.5 md:py-3 bg-white shadow-sm">
+        <div className="flex items-center justify-between flex-wrap gap-2 md:gap-3">
+          <div className="flex items-center gap-2 md:gap-3 min-w-0">
             <span
-              className="grid place-items-center w-10 h-10 rounded-lg text-white"
+              className="grid place-items-center w-9 h-9 md:w-10 md:h-10 rounded-lg text-white shrink-0"
               style={{ backgroundColor: OPS_DARK }}
             >
-              <Icon name="volcano" size={22} />
+              <Icon name="volcano" size={20} />
             </span>
-            <div>
-              <h1 className="text-lg font-bold leading-tight">MAGMA-Guard Command Center</h1>
-              <p className="text-[11px] text-slate-500">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
+            <div className="min-w-0">
+              <h1 className="text-base md:text-lg font-bold leading-tight truncate">MAGMA-Guard Command Center</h1>
+              <p className="hidden md:block text-[11px] text-slate-500">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 md:gap-3 text-xs text-slate-500 flex-wrap justify-end">
             {state.dataSource && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
@@ -266,7 +263,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               {state.subscribers.admin} admin · {state.subscribers.pantau} warga terhubung
             </span>
             <ExportMenu />
-            <Link to="/" className="hover:text-slate-700 inline-flex items-center gap-1.5">
+            <Link to="/" className="hover:text-slate-700 inline-flex items-center gap-1.5 shrink-0">
               <Icon name="arrow-right" size={13} className="rotate-180" />
               Beranda
             </Link>
@@ -274,8 +271,10 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         </div>
       </header>
 
-      {/* Counter bar — putih & ringan; di HP jadi ubin 2-baris agar utuh tanpa scroll */}
-      <div className="shrink-0 grid grid-cols-4 lg:flex lg:overflow-x-auto border-b border-slate-200 bg-white text-xs">
+      {/* Counter bar — KARTU STATIK BERBINGKAI: nilai di atas, label di bawah.
+          HP 4-kolom (2 baris), desktop 8-kolom sama lebar; angka tabular-nums
+          rata kiri — presisi, selalu update live via SSE. */}
+      <div className="shrink-0 grid grid-cols-4 lg:grid-cols-8 gap-1.5 lg:gap-2 p-2 bg-slate-100 border-b border-slate-200">
         {([
           ['Gunung Api', pantau.length],
           ['Siaga', siagaCount],
@@ -288,10 +287,12 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         ] as const).map(([label, n]) => (
           <div
             key={String(label)}
-            className="flex flex-col lg:flex-row lg:items-baseline gap-0.5 lg:gap-1.5 px-3 lg:px-4 py-2 border-r border-slate-100"
+            className="min-w-0 flex flex-col gap-0.5 px-2 lg:px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm"
           >
-            <span className="font-bold tabular-nums text-slate-900 text-base leading-none">{n}</span>
-            <span className="text-slate-500 font-medium text-[10px] lg:text-xs">{label}</span>
+            <span className="font-bold tabular-nums text-slate-900 text-base leading-none truncate">
+              {n}
+            </span>
+            <span className="text-slate-500 font-medium text-[10px] leading-tight truncate">{label}</span>
           </div>
         ))}
       </div>
@@ -414,7 +415,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                     Tes Status Saat Erupsi
                     {mode === 'simulasi' && <span className="text-[9px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">AKTIF</span>}
                   </div>
-                  <div className="text-[11px] text-slate-500">Simulasi skenario: siaga, erupsi, aman</div>
+                  <div className="text-[11px] text-slate-500">Simulasi kondisi erupsi</div>
                 </div>
               </div>
             </div>
@@ -435,23 +436,15 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                     </span>
                     <StageChip stage={v.stage} />
                   </div>
+                  {/* Cuma tombol Erupsi — untuk skenario siaga/aman memakai
+                      Tes Status Realtime (data resmi MAGMA) atau alihkan mode
+                      realtime (auto-reset ke level resmi). */}
                   <div className="flex gap-1.5 mt-2">
-                    <SimBtn
-                      disabled={busy || mode !== 'simulasi'}
-                      onClick={() => simulate('level', v.code, { level: 3 })}
-                      label="Siaga"
-                    />
                     <SimBtn
                       disabled={busy || mode !== 'simulasi'}
                       onClick={() => simulate('eruption', v.code)}
                       label="Erupsi"
                       className="bg-red-700"
-                    />
-                    <SimBtn
-                      disabled={busy || mode !== 'simulasi'}
-                      onClick={() => simulate('decay', v.code)}
-                      label="Aman"
-                      className="bg-emerald-700"
                     />
                   </div>
                 </div>
@@ -479,7 +472,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               onClick={() => setRuntimeMode('simulasi')}
               className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
             >
-              Mode Skenario
+              Mode Skenario Erupsi
             </button>
           </div>
 
@@ -541,21 +534,13 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           </div>
           <div className="flex-1 overflow-y-auto p-4">
             {tab === 'hazard' ? (
-              <AlertList pantau={pantau} notifications={state.notifications} mode={mode} residents={state.residents} />
+              <AlertList pantau={pantau} notifications={state.notifications} mode={mode} residents={state.residents} dataSource={state.dataSource} />
             ) : (
               <DeliveryList log={state.deliveryLog} />
             )}
           </div>
         </aside>
       </div>
-
-      {log.length > 0 && (
-        <div className="shrink-0 bg-slate-900 border-t border-slate-200 p-3 font-mono text-xs text-emerald-400 max-h-28 overflow-y-auto">
-          {log.map((line, i) => (
-            <div key={i}>{line}</div>
-          ))}
-        </div>
-      )}
 
       {/* Attribution & disclaimer (Ketentuan Teknis §8) */}
       <div className="shrink-0 px-4 py-1.5 bg-white border-t border-slate-200 text-[10px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -589,10 +574,10 @@ function ExportMenu() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-medium transition"
+        className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-medium transition"
       >
         <Icon name="download" size={13} />
         Ekspor
@@ -601,7 +586,7 @@ function ExportMenu() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full mt-1 z-50 w-60 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
+          <div className="absolute right-0 top-full mt-1 z-50 w-60 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
             <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
               Unduh rangkuman dashboard
             </div>
@@ -739,14 +724,17 @@ function AlertList({
   notifications,
   mode,
   residents,
+  dataSource,
 }: {
   pantau: VolcanoView[];
   notifications: AdminState['notifications'];
   mode: 'realtime' | 'simulasi';
   residents: ResidentView[];
+  dataSource?: DataSourceStatus;
 }) {
   const active = pantau.filter((v) => v.stage !== 'NORMAL');
   const resName = new Map(residents.map((r) => [r.id, r.name]));
+  const [expanded, setExpanded] = useState<string | null>(null);
   const fmtResident = (id: string) =>
     resName.get(id) ?? id.replace(/^res-demo-/, 'warga-').replace(/^res-/, 'warga-');
 
@@ -756,40 +744,100 @@ function AlertList({
         <EmptyState icon="check" text="Tidak ada peringatan aktif. Semua gunung api dalam tahap NORMAL." />
       )}
 
-      {/* Status & Darurat — ringkasan per mode */}
-      <div
-        className={`rounded-lg border p-3.5 mb-3 ${
-          mode === 'realtime' ? 'bg-emerald-50 border-emerald-300' : 'bg-violet-50 border-violet-300'
-        }`}
-      >
-        <div className="flex items-center gap-2 mb-2">
-          <Icon name={mode === 'realtime' ? 'globe' : 'alert'} size={15} className={mode === 'realtime' ? 'text-emerald-600' : 'text-violet-600'} />
-          <span className="font-bold text-sm text-slate-800">
-            {mode === 'realtime' ? 'Status Realtime MAGMA' : 'Status Skenario Tes'}
+      {/* Status Gunung — setiap baris bisa diklik untuk melihat detail
+          lengkap: level resmi, Indikator Eskalasi, sumber, waktu pembaruan. */}
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden mb-3">
+        <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/80">
+          <Icon name="volcano" size={15} className="text-cyan-700" />
+          <span className="font-bold text-sm text-slate-800">Status Gunung</span>
+          <span className="ml-auto text-[10px] text-slate-400 font-medium">
+            {mode === 'realtime' ? 'Realtime MAGMA' : 'Skenario Tes'}
           </span>
         </div>
-        <div className="space-y-1.5">
-          {pantau.map((v) => (
-            <div key={v.code} className="flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded-md bg-white/60">
-              <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                <Icon name="volcano" size={12} />
-                {v.name}
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500">{v.levelLabel}</span>
-                <span className="text-slate-400">Indikator {v.indexScore}/100</span>
-                {v.stage === 'EVAKUASI' ? (
-                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
-                    ⚠ ERUPSI
+        <div className="divide-y divide-slate-100">
+          {pantau.map((v) => {
+            const open = expanded === v.code;
+            return (
+              <div key={v.code}>
+                <button
+                  onClick={() => setExpanded(open ? null : v.code)}
+                  className="w-full flex items-center justify-between gap-2 text-xs py-2.5 px-3 hover:bg-slate-50 transition text-left"
+                >
+                  <span className="flex items-center gap-1.5 font-medium text-slate-700 min-w-0">
+                    <Icon name="volcano" size={12} className="shrink-0" />
+                    <span className="truncate">{v.name}</span>
                   </span>
-                ) : v.stage === 'SIAGA' ? (
-                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
-                    SIAGA
+                  <span className="flex items-center gap-2 shrink-0">
+                    <span className="text-slate-500 hidden sm:inline">{v.levelLabel}</span>
+                    {v.stage === 'EVAKUASI' ? (
+                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">⚠ ERUPSI</span>
+                    ) : v.stage === 'SIAGA' ? (
+                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">SIAGA</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">NORMAL</span>
+                    )}
+                    <Icon
+                      name="chevron-down"
+                      size={13}
+                      className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+                    />
                   </span>
-                ) : null}
+                </button>
+                {open && (
+                  <div className="px-3.5 pb-3.5 pt-1 bg-slate-50/60 border-t border-slate-100">
+                    <div className="rounded-md bg-white border border-slate-200 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Detail {v.name}</span>
+                        <span className="text-[10px] font-bold tabular-nums" style={{ color: OPS_DARK }}>
+                          Indikator {v.indexScore}/100
+                        </span>
+                      </div>
+                      <AlertRow label="Level resmi" value={v.levelLabel} />
+                      {v.levelSince && <AlertRow label="Berlaku sejak" value={fmtTime(v.levelSince)} />}
+                      {v.since && <AlertRow label="Tahap sejak" value={fmtTime(v.since)} />}
+                      {v.wind && (
+                        <AlertRow
+                          label="Arah angin"
+                          value={`${compass(v.wind.bearingDeg)} · ${Math.round(v.wind.speedKmh)} km/j`}
+                        />
+                      )}
+                      {v.danger && <AlertRow label="Radius bahaya" value={`${v.danger.radiusKm} km`} />}
+                      {v.danger && v.danger.sectors.length > 0 && (
+                        <AlertRow
+                          label="Sektor abu"
+                          value={v.danger.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')}
+                        />
+                      )}
+                      {v.wind && <AlertRow label="Sumber angin" value={v.wind.source} />}
+                      {v.danger && <AlertRow label="Sumber radius" value={v.danger.source} />}
+                      {dataSource?.lastFetchedAt && (
+                        <AlertRow label="Data MAGMA" value={`${dataSource.live ? 'live' : 'snapshot'} · ${fmtTime(dataSource.lastFetchedAt)}`} />
+                      )}
+                      {v.indexFactors.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Faktor Indikator Eskalasi
+                          </div>
+                          <div className="space-y-1">
+                            {v.indexFactors.map((f) => (
+                              <div key={f.key} className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-slate-600 truncate">{f.label}</span>
+                                <span className="text-slate-400 tabular-nums shrink-0">+{f.contribution}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="pt-1.5 text-[10px] text-slate-400 flex items-start gap-1.5">
+                        <Icon name="info" size={11} className="mt-0.5 shrink-0" />
+                        <span>Indikator rule-based dari data MAGMA — himbauan dini, bukan prediksi erupsi.</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

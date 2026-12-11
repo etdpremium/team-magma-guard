@@ -21,7 +21,7 @@ import { computeEscalationIndex } from '@magma-guard/shared';
 import { LEVEL_NAMES } from '@magma-guard/shared';
 import { haversineKm } from '@magma-guard/shared';
 import { dangerFromParsed } from '../routing/engine.js';
-import { getMode, setMode } from '../engine/mode.js';
+import { getMode, setMode, resetStagesToOfficial } from '../engine/mode.js';
 
 export interface AppContext {
   cfg: AppConfig;
@@ -315,14 +315,7 @@ export function buildApp(ctx: AppContext): Hono {
     // Reset stage engine ke level resmi terkini — skenario tes tidak boleh
     // meninggalkan EVAKUASI palsu setelah admin kembali memakai data MAGMA.
     // (FSM sendiri hanya menurunkan tahap saat Level ≤ 2, lihat rule R6.)
-    const nowIso = new Date().toISOString();
-    for (const v of repo.allVolcanoes()) {
-      const st = repo.state(v.code);
-      const official = v.current_level >= 4 ? 'EVAKUASI' : v.current_level === 3 ? 'SIAGA' : 'NORMAL';
-      if (st && st.stage !== official) {
-        repo.upsertState({ ...st, stage: official, since: nowIso });
-      }
-    }
+    resetStagesToOfficial(repo);
     SseBus.broadcast('admin', { type: 'mode', mode: 'realtime' });
     SseBus.broadcast('engine', { type: 'mode', mode: 'realtime' });
     SseBus.broadcast('engine', { type: 'refresh' });

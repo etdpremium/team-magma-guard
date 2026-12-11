@@ -83,18 +83,15 @@ function WargaDashboard({
   const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm, mode } = data;
   const myCode = resident?.volcano_code ?? null;
   const mine = volcanoes.find((v) => v.code === myCode) ?? volcanoes[0] ?? null;
-  const siagaCount = mine?.stage === 'SIAGA' ? 1 : 0;
-  const evakuasiCount = mine?.stage === 'EVAKUASI' ? 1 : 0;
+  const stageLabel =
+    mine?.stage === 'EVAKUASI' ? 'Evakuasi' : mine?.stage === 'SIAGA' ? 'Siaga' : 'Normal';
+  const stageCls =
+    mine?.stage === 'EVAKUASI'
+      ? 'text-red-600'
+      : mine?.stage === 'SIAGA'
+        ? 'text-amber-600'
+        : 'text-emerald-600';
   const [panel, setPanel] = useState<'profil' | 'map' | 'peringatan'>('map');
-
-  const counters: [string, number | string, string][] = [
-    ['Gunung Anda', mine?.name ?? '-', ''],
-    ['Siaga', siagaCount, ''],
-    ['Evakuasi', evakuasiCount, ''],
-    ['Posko Aman', teas?.length ?? 0, ''],
-    // Label HP (<= 8 huruf) supaya pas 5-kolom 390px; label panjang di desktop
-    ['Jarak Kawah', distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`, 'Jarak ke Kawah'],
-  ];
 
   const [popupDismissed, setPopupDismissed] = useState(false);
   // § Popup realtime: hanya saat mode REALTIME & warga punya gunung yang
@@ -105,27 +102,34 @@ function WargaDashboard({
   return (
     <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-100 overflow-hidden">
       {/* Popup status realtime (di HP muncul sebagai overlay di atas halaman) */}
+      {/* Popup status realtime — MINIMALIS: di HP muncul sebagai toast kecil
+          menempel di bawah header (tidak menutupi peta), di desktop card tengah */}
       {showSiagaPopup && (
-        <div className="fixed inset-0 z-[2000] grid place-items-center bg-slate-900/40 p-4" onClick={() => setPopupDismissed(true)}>
+        <div
+          className="fixed z-[2000] inset-0 sm:grid sm:place-items-center sm:bg-slate-900/40 sm:p-4 flex items-start justify-center px-3 pt-2"
+          onClick={() => setPopupDismissed(true)}
+        >
           <div
-            className="max-w-sm w-full bg-white rounded-2xl shadow-2xl border border-amber-200 p-5"
+            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-amber-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-3">
-              <span className="grid place-items-center w-11 h-11 rounded-xl bg-amber-100 text-amber-700 shrink-0">
-                <Icon name="alert" size={22} />
+            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                <Icon name="alert" size={18} />
               </span>
-              <div>
-                <div className="font-bold text-slate-900">Status ini masih Siaga</div>
-                <p className="text-sm text-slate-600 mt-1">
-                  Belum ada peringatan. {mine?.name} berstatus <strong>{mine?.levelLabel}</strong>.
-                  Tetap pantau halaman ini — Anda akan diberi tahu bila kondisi meningkat.
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 text-sm sm:text-base">Status ini masih Siaga</div>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Belum ada peringatan. <span className="sm:hidden">{mine?.name} </span>
+                  <strong className="hidden sm:inline">{mine?.name}</strong>
+                  <span className="hidden sm:inline"> berstatus <strong>{mine?.levelLabel}</strong>. Tetap pantau halaman ini — Anda akan diberi tahu bila kondisi meningkat.</span>
+                  <span className="sm:hidden">berstatus {mine?.levelLabel}. Tetap pantau halaman ini.</span>
                 </p>
               </div>
             </div>
             <button
               onClick={() => setPopupDismissed(true)}
-              className="mt-4 w-full px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition"
+              className="sm:mt-4 sm:w-full shrink-0 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-700 transition"
             >
               Mengerti
             </button>
@@ -133,18 +137,21 @@ function WargaDashboard({
         </div>
       )}
       {showNormalPopup && (
-        <div className="fixed inset-0 z-[2000] grid place-items-center bg-slate-900/40 p-4" onClick={() => setPopupDismissed(true)}>
+        <div
+          className="fixed z-[2000] inset-0 sm:grid sm:place-items-center sm:bg-slate-900/40 sm:p-4 flex items-start justify-center px-3 pt-2"
+          onClick={() => setPopupDismissed(true)}
+        >
           <div
-            className="max-w-sm w-full bg-white rounded-2xl shadow-2xl border border-emerald-200 p-5"
+            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-emerald-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-3">
-              <span className="grid place-items-center w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
-                <Icon name="check" size={22} />
+            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                <Icon name="check" size={18} />
               </span>
-              <div>
-                <div className="font-bold text-slate-900">Status Realtime: Normal</div>
-                <p className="text-sm text-slate-600 mt-1">
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 text-sm sm:text-base">Status Realtime: Normal</div>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
                   {mine?.name ? `${mine.name} dalam kondisi normal. ` : ''}
                   Tidak ada peringatan aktif saat ini.
                 </p>
@@ -152,7 +159,7 @@ function WargaDashboard({
             </div>
             <button
               onClick={() => setPopupDismissed(true)}
-              className="mt-4 w-full px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition"
+              className="sm:mt-4 sm:w-full shrink-0 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-700 transition"
             >
               Mengerti
             </button>
@@ -214,21 +221,26 @@ function WargaDashboard({
         </div>
       </header>
 
-      {/* Counter bar — pas tanpa scroll: HP 5-kolom ringkas (nilai di atas,
-          label di bawah), desktop 5-kolom sejajar */}
-      <div className="shrink-0 grid grid-cols-5 border-b border-slate-200 bg-white">
-        {counters.map(([label, n, desktopLabel]) => (
+      {/* Counter bar — KECIL & MINIMALIS: 4 kartu sama lebar, pas di HP 390px
+          tanpa truncate. "Status" memakai semantik (Siaga/Normal/Evakuasi),
+          bukan angka 0/1. Selalu update live via SSE. */}
+      <div className="shrink-0 grid grid-cols-4 gap-1.5 sm:gap-2 p-2 bg-slate-100 border-b border-slate-200">
+        {([
+          { v: mine?.name ?? '-', l: 'Gunung Anda', cls: 'text-slate-900' },
+          { v: stageLabel, l: 'Status', cls: stageCls },
+          { v: String(teas?.length ?? 0), l: 'Posko', cls: 'text-slate-900' },
+          {
+            v: distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`,
+            l: 'Jarak Kawah',
+            cls: 'text-slate-900',
+          },
+        ] as const).map((c) => (
           <div
-            key={String(label)}
-            className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 px-1.5 sm:px-4 py-2 border-r border-slate-100 min-w-0"
+            key={c.l}
+            className="min-w-0 flex flex-col gap-0.5 px-2 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm"
           >
-            <span className="font-bold tabular-nums text-slate-900 text-sm sm:text-base leading-normal truncate">
-              {n}
-            </span>
-            <span className="text-slate-500 font-medium text-[9px] sm:text-[11px] leading-tight truncate">
-              <span className="sm:hidden">{label}</span>
-              <span className="hidden sm:inline">{desktopLabel || label}</span>
-            </span>
+            <span className={`font-bold tabular-nums text-sm leading-none truncate ${c.cls}`}>{c.v}</span>
+            <span className="text-slate-500 font-medium text-[9px] leading-tight truncate">{c.l}</span>
           </div>
         ))}
       </div>

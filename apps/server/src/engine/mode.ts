@@ -11,6 +11,8 @@
 
 export type RuntimeMode = 'realtime' | 'simulasi';
 
+import type { Repo } from '../db/repo.js';
+
 interface ModeState {
   mode: RuntimeMode;
 }
@@ -22,6 +24,23 @@ const listeners = new Set<(m: RuntimeMode) => void>();
 
 export function getMode(): RuntimeMode {
   return state.mode;
+}
+
+/**
+ * Reset stage engine ke level resmi terkini. Dipanggil saat kembali ke mode
+ * realtime, Termasuk saat server boot (mode default = realtime), supaya sisa
+ * skenario tes tidak meninggalkan EVAKUASI palsu setelah restart. (FSM sendiri
+ * hanya menurunkan tahap saat Level ≤ 2, lihat rule R6.)
+ */
+export function resetStagesToOfficial(repo: Pick<Repo, 'allVolcanoes' | 'state' | 'upsertState'>): void {
+  const nowIso = new Date().toISOString();
+  for (const v of repo.allVolcanoes()) {
+    const st = repo.state(v.code);
+    const official = v.current_level >= 4 ? 'EVAKUASI' : v.current_level === 3 ? 'SIAGA' : 'NORMAL';
+    if (st && st.stage !== official) {
+      repo.upsertState({ ...st, stage: official, since: nowIso });
+    }
+  }
 }
 
 export function setMode(m: RuntimeMode): RuntimeMode {

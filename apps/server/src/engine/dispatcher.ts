@@ -145,11 +145,10 @@ export class Dispatcher {
           continue;
         }
 
-        // Tombol peta personal hanya untuk EVAKUASI (§ Telegram inline keyboard).
-        const actionUrl = n.stage === 'EVAKUASI'
-          ? `${this.cfg.publicBaseUrl}/pantau?t=${resident.token}`
-          : undefined;
-        const result = await this.channel.sendText(resident.phone, n.text, actionUrl);
+        // Link website biasa sudah disertakan di dalam teks pesan (disusun
+        // composer) — tidak ada inline button Telegram, sehingga setiap warga
+        // menerima tepat 2 pesan: 1 teks + 1 voice note.
+        const result = await this.channel.sendText(resident.phone, n.text);
         if (result.ok) {
           this.repo.markNotification(n, result.simulated ? 'simulated' : 'sent', null, result.messageId, this.channelName);
           sent++;

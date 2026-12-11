@@ -22,6 +22,7 @@ import { Poller } from './engine/poller.js';
 import { buildApp } from './http/app.js';
 import { SseBus } from './engine/sse.js';
 import { resolveRoot } from './node-paths.js';
+import { resetStagesToOfficial } from './engine/mode.js';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 
@@ -40,6 +41,10 @@ async function main(): Promise<void> {
   const schemaSql = await readFile(path.join(__dirname, 'db', 'schema.sql'), 'utf8');
   const repo = new Repo(db);
   repo.migrate(schemaSql);
+
+  // Mode default saat boot adalah realtime — pastikan tidak ada sisa skenario
+  // tes (EVAKUASI palsu) yang bertahan setelah restart server.
+  resetStagesToOfficial(repo);
 
   // ---- blob store (voice notes) ----
   const blobDir = resolveRoot(cfg.snapshotDir.replace(/snapshots$/, 'blobs'));

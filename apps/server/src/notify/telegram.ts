@@ -28,19 +28,14 @@ export class TelegramProvider {
     // `to` (nomor telepon) tidak dipakai Telegram — chat ID dari env. Pertahankan
     // signature agar bisa ditukar dengan WhatsAppProvider secara polimorfik.
     void to;
+    // Link tindakan pribadi warga sudah disertakan di dalam `body` sebagai URL
+    // biasa (disusun composer) — tidak ada inline button, agar setiap warga
+    // menerima tepat 2 pesan: 1 teks + 1 voice note.
+    void actionUrl;
     if (!this.cfg.telegramBotToken || !this.cfg.telegramChatId) {
       return { ok: true, messageId: null, error: null, simulated: true };
     }
     const payload: Record<string, unknown> = { chat_id: this.cfg.telegramChatId, text: body };
-    // Untuk EVAKUASI, lampirkan tombol inline yang membuka halaman peringatan
-    // pribadi warga (peta situasi + rute aman) — teks pesan tetap singkat & tanpa URL.
-    if (actionUrl) {
-      payload.reply_markup = {
-        inline_keyboard: [
-          [{ text: 'Buka Halaman Peringatan', url: actionUrl }],
-        ],
-      };
-    }
     return this.send('sendMessage', payload);
   }
 

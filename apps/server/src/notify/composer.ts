@@ -45,7 +45,8 @@ Aturan wajib:
 - Pertahankan SEMUA angka, nama gunung, nama lokasi PERSIS seperti sumbernya.
 - Dilarang menerka, menambah informasi yang tidak ada, dilarang kata "prediksi".
 - MAKSIMUM 2 KALIMAT PENDEK. Mulai langsung dengan nama gunung.
-- DILARANG LINK/URL. Jangan perintahkan membuka tautan apa pun.
+- WAJIB menyertakan link tindakan pribadi warga di akhir pesan sebagai URL BIASA,
+  ditulis PERSIS seperti yang diberikan (tanpa markdown, tanpa tanda kurung).
 - Tutup selalu dengan kalimat: "Pantau halaman web ana ing dhuwur."
 - SIAGA: status + angka + "waspada, belum perlu mengungsi".
 - EVAKUASI: perintah tegas "segera evakuasi ke posko terdekat".
@@ -93,7 +94,7 @@ Konteks:
 - Link tindakan pribadi warga: ${input.actionLink}
 - Link resmi MAGMA: ${input.shareUrl}
 
-Buatkan pesan ${stageWord(input.stage)}. Jangan sertakan link apa pun.`;
+Buatkan pesan ${stageWord(input.stage)}. Sertakan link tindakan pribadi warga ini di akhir pesan sebagai URL biasa: ${input.actionLink}`;
     void this.cfg;
     const out = await this.groq.chat(
       [
@@ -152,10 +153,10 @@ function condense(text: string): string {
 export function fallbackText(input: ComposeInput): string {
   const head = `[MAGMA-Guard] ${input.volcanoName} ${input.levelLabel}`;
   if (input.stage === 'SIAGA') {
-    return `${head}. Indikator ${input.indexScore}/100. Waspada. Belum perlu mengungsi. Pantau halaman web ana ing dhuwur.`;
+    return `${head}. Indikator ${input.indexScore}/100. Waspada. Belum perlu mengungsi. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
   }
   if (input.stage === 'EVAKUASI') {
-    return `${head}. Indikator ${input.indexScore}/100. SEGERA EVAKUASI ke posko terdekat. Bawa barang penting saja. Pantau halaman web ana ing dhuwur.`;
+    return `${head}. Indikator ${input.indexScore}/100. SEGERA EVAKUASI ke posko terdekat. Bawa barang penting saja. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
   }
-  return `${head}. Status AMAN. Kembali beraktivitas. Tetap waspada. Pantau halaman web ana ing dhuwur.`;
+  return `${head}. Status AMAN. Kembali beraktivitas. Tetap waspada. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
 }
