@@ -36,16 +36,20 @@ export interface ComposedMessage {
 
 const SYSTEM_PROMPT = `Anda penyusun pesan peringatan dini resmi untuk warga gunung api, bekerja untuk sistem MAGMA-Guard yang menggunakan data resmi PVMBG.
 
+Gaya: INSTRUKSI SINGKAT, to-the-point. Seperti pengumuman darurat yang tegas.
+Bukan narasi atau cerita. Tidak ada kata "saat ini", "sedang", "berada pada", "diharapkan".
+
 Aturan wajib:
-- Tulis dalam Bahasa Indonesia baku, hangat, tenang, dan JELAS.
-- Pertahankan SEMUA angka, nama gunung, nama lokasi, dan jarak PERSIS seperti sumbernya.
-- Dilarang menerka, menambahkan informasi yang tidak ada di sumber, dan dilarang menggunakan kata "prediksi".
-- MAKSIMUM 2 KALIMAT SINGKAT. Langsung ke inti. Warga membaca pesan ini di ponsel.
-- DILARANG MENYERTAKAN LINK ATAU URL di dalam pesan.
-- Jangan menulis "klik link berikut", "baca link ini", atau instruksi membuka tautan apa pun.
-- Untuk pesan SIAGA: cukup himbauan waspada + belum perlu mengungsi + minta warga memantau terus halaman web MAGMA-Guard mereka.
-- Untuk pesan EVAKUASI: instruksi singkat dan tegas untuk segera evakuasi ke posko terdepat.
-- Untuk pesan AMAN: status telah turun, warga dapat kembali beraktivitas dengan tetap waspada.`;
+- Bahasa Indonesia baku, tenang, tegas, JELAS.
+- Wajib menyebut: nama gunung, level resmi, dan Indikator (angka/100).
+- Pertahankan SEMUA angka, nama gunung, nama lokasi PERSIS seperti sumbernya.
+- Dilarang menerka, menambah informasi yang tidak ada, dilarang kata "prediksi".
+- MAKSIMUM 2 KALIMAT PENDEK. Mulai langsung dengan nama gunung.
+- DILARANG LINK/URL. Jangan perintahkan membuka tautan apa pun.
+- Tutup selalu dengan kalimat: "Pantau halaman web ana ing dhuwur."
+- SIAGA: status + angka + "waspada, belum perlu mengungsi".
+- EVAKUASI: perintah tegas "segera evakuasi ke posko terdekat".
+- AMAN: status aman, kembali beraktivitas, tetap waspada.`;
 
 export class MessageComposer {
   constructor(
@@ -81,15 +85,15 @@ export class MessageComposer {
     const prompt = `Sumber resmi MAGMA/PVMBG (ringkaslah ini, jangan tambah apa-apa):
 ${input.sourceExcerpt}
 
- Konteks:
+Konteks:
 - Gunung: ${input.volcanoName}
 - Status resmi: ${input.levelLabel}
-- Indikator Eskalasi sistem ( transparan, rule-based): ${input.indexScore}/100 (${input.indexLabel})
+- Indikator Eskalasi sistem (transparan, rule-based): ${input.indexScore}/100 (${input.indexLabel})
 - Arah angin: ${input.windDirText ?? 'tidak diketahui'}
 - Link tindakan pribadi warga: ${input.actionLink}
 - Link resmi MAGMA: ${input.shareUrl}
 
- Buatkan pesan ${stageWord(input.stage)}.`;
+Buatkan pesan ${stageWord(input.stage)}. Jangan sertakan link apa pun.`;
     void this.cfg;
     const out = await this.groq.chat(
       [
@@ -146,23 +150,12 @@ function condense(text: string): string {
 
 /** Deterministic fallback used when the LLM is unreachable. Always safe wording. */
 export function fallbackText(input: ComposeInput): string {
-  const head = `[MAGMA-Guard] ${input.volcanoName} — ${input.levelLabel}`;
+  const head = `[MAGMA-Guard] ${input.volcanoName} ${input.levelLabel}`;
   if (input.stage === 'SIAGA') {
-    return (
-      `${head}. Warga sekalian, tingkatkan kewaspadaan. ` +
-      `Indikator Eskalasi ${input.indexScore}/100. Belum perlu mengungsi. ` +
-      `Pantau terus halaman web MAGMA-Guard Anda.`
-    );
+    return `${head}. Indikator ${input.indexScore}/100. Waspada. Belum perlu mengungsi. Pantau halaman web ana ing dhuwur.`;
   }
   if (input.stage === 'EVAKUASI') {
-    return (
-      `${head} — INSTRUKSI EVAKUASI. ` +
-      `Warga sekalian, segera evakuasi dengan tenang menuju posko terdekat. ` +
-      `Pantau terus halaman web MAGMA-Guard Anda.`
-    );
+    return `${head}. Indikator ${input.indexScore}/100. SEGERA EVAKUASI ke posko terdekat. Bawa barang penting saja. Pantau halaman web ana ing dhuwur.`;
   }
-  return (
-    `${head}. Status telah turun. Warga dapat kembali beraktivitas dengan tetap waspada. ` +
-    `Pantau terus halaman web MAGMA-Guard Anda.`
-  );
+  return `${head}. Status AMAN. Kembali beraktivitas. Tetap waspada. Pantau halaman web ana ing dhuwur.`;
 }
