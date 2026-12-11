@@ -171,8 +171,8 @@ export default function Evakuasi() {
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mt-4">
           <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div>
-              <div className="font-bold text-slate-900">Tujuan: {route.tea.name}</div>
+            <div className="min-w-0">
+              <div className="font-bold text-slate-900 text-base">Tujuan: {route.tea.name}</div>
               <div className="text-sm text-slate-600 mt-0.5">
                 {route.distanceKm.toFixed(1)} km · ±{Math.round(route.durationMin)} menit berkendara
                 {route.alternative ? ' · rute alternatif' : ''}
@@ -185,9 +185,35 @@ export default function Evakuasi() {
                   ini berada di luar sektor hujan abu.
                 </div>
               )}
+              {data.danger && (
+                <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                  <Icon name="alert" size={12} className="text-red-500" />
+                  Radius bahaya {data.danger.radiusKm} km
+                  {data.danger.sectors.length > 0 &&
+                    ` · sektor abu ${data.danger.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')}`}
+                </div>
+              )}
+              {/* Penanggung jawab posko — nomor yang dapat dihubungi admin untuk verifikasi */}
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Penanggung Jawab Posko</div>
+                  <div className="text-sm font-medium text-slate-800 truncate">
+                    {route.tea.pic ?? 'Belum ada data'}
+                  </div>
+                </div>
+                {route.tea.picPhone && (
+                  <a
+                    href={`tel:${route.tea.picPhone.replace(/[^0-9+]/g, '')}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-300 bg-cyan-50 text-cyan-700 text-xs font-semibold hover:bg-cyan-100 transition"
+                  >
+                    <Icon name="phone" size={13} />
+                    {route.tea.picPhone}
+                  </a>
+                )}
+              </div>
             </div>
             <div className="text-right">
-              <div className="text-[11px] text-slate-400 uppercase tracking-wider">Kapasitas TEA</div>
+              <div className="text-[11px] text-slate-400 uppercase tracking-wider">Kapasitas</div>
               <div className="text-lg font-bold text-slate-900 tabular-nums">{route.tea.capacity} orang</div>
             </div>
           </div>
@@ -200,65 +226,48 @@ export default function Evakuasi() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {posko!.safe.map((p) => (
-                  <Link
+                  <a
                     key={p.id}
-                    to="#"
-                    onClick={(e) => e.preventDefault()}
-                    className="flex items-center gap-2.5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm"
+                    href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm hover:bg-emerald-100 transition"
                   >
-                    <span className="grid place-items-center w-7 h-7 rounded-md bg-emerald-600 text-white shrink-0 text-xs">
-                      ⌂
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block font-medium text-slate-800 truncate">{p.name}</span>
-                      <span className="text-[11px] text-slate-500">kapasitas {p.capacity} orang</span>
-                    </span>
-                  </Link>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-medium text-slate-800 min-w-0">
+                        <span className="shrink-0" style={{ color: MAP_COLORS.tea }}>⌂</span>
+                        <span className="truncate">{p.name}</span>
+                      </span>
+                      {p.capacity > 0 && (
+                        <span className="shrink-0 text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5">
+                          kap. {p.capacity}
+                        </span>
+                      )}
+                    </div>
+                    {p.pic && (
+                      <div className="text-[11px] text-slate-600 mt-1 flex items-center gap-1.5">
+                        <Icon name="users" size={10} />
+                        <span className="truncate">PJ: {p.pic}</span>
+                      </div>
+                    )}
+                    {p.picPhone && (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <a
+                          href={`tel:${p.picPhone.replace(/[^0-9+]/g, '')}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-700 hover:underline"
+                        >
+                          <Icon name="phone" size={10} />
+                          {p.picPhone}
+                        </a>
+                      </div>
+                    )}
+                  </a>
                 ))}
               </div>
             </div>
           )}
-
-          <div className="mt-5 pt-4 border-t border-slate-100">
-            <div className="text-xs text-slate-500 mb-2">Laporkan status Anda ke command center:</div>
-            <div className="flex gap-2 flex-wrap">
-              {(
-                [
-                  ['ready', 'Saya siap', 'check'],
-                  ['enroute', 'Saya berangkat', 'route'],
-                  ['arrived', 'Saya sampai', 'pin'],
-                ] as const
-              ).map(([val, label, icon]) => (
-                <button
-                  key={val}
-                  onClick={() => {
-                    setStatus(val);
-                    fetch(`/api/evakuasi/${token}/status`, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ status: val, teaId: route.tea.id }),
-                    }).catch(() => {});
-                  }}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition ${
-                    status === val
-                      ? 'bg-magma-600 text-white border-magma-600'
-                      : 'bg-white text-slate-600 border-slate-300 hover:border-magma-400'
-                  }`}
-                >
-                  <Icon name={icon} size={15} />
-                  {label}
-                </button>
-              ))}
-            </div>
-            {status !== 'idle' && (
-              <div className="mt-3 text-sm text-emerald-700 flex items-center gap-1.5">
-                <Icon name="check" size={15} />
-                Status <strong>{statusLabel(status)}</strong> tercatat di command center.
-              </div>
-            )}
-          </div>
         </div>
-
         <div className="mt-5 text-xs text-slate-400 leading-relaxed space-y-1.5">
           <div>
             Radius bahaya &amp; sektor hujan abu dihitung dari data resmi <strong>MAGMA Indonesia, PVMBG</strong>

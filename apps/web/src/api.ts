@@ -63,12 +63,29 @@ export interface PantauData {
   volcanoes: VolcanoView[];
   checklist: { item: string; checked: number; checked_at: string | null }[];
   dataSource?: DataSourceStatus;
-  teas?: { id: string; name: string; lat: number; lng: number; capacity: number }[];
+  mode?: 'realtime' | 'simulasi';
+  teas?: {
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+    capacity: number;
+    pic: string | null;
+    picPhone: string | null;
+  }[];
   distToCraterKm?: number | null;
 }
 
 export interface RouteView {
-  tea: { id: string; name: string; lat: number; lng: number; capacity: number };
+  tea: {
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+    capacity: number;
+    pic?: string | null;
+    picPhone?: string | null;
+  };
   distanceKm: number;
   durationMin: number;
   geometry: [number, number][];
@@ -86,7 +103,15 @@ export interface EvakuasiData {
   wind: { bearingDeg: number; speedKmh: number; source: string } | null;
   danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
   posko?: {
-    safe: { id: string; name: string; lat: number; lng: number; capacity: number }[];
+    safe: {
+      id: string;
+      name: string;
+      lat: number;
+      lng: number;
+      capacity: number;
+      pic: string | null;
+      picPhone: string | null;
+    }[];
     rejected: {
       teaName: string;
       reason: string;
@@ -94,6 +119,8 @@ export interface EvakuasiData {
       lat: number | null;
       lng: number | null;
       capacity: number | null;
+      pic: string | null;
+      picPhone: string | null;
     }[];
   };
 }
@@ -101,6 +128,8 @@ export interface EvakuasiData {
 export interface AdminState {
   volcanoes: Array<Record<string, unknown> & { code: string; name: string; current_level: number }>;
   residents: ResidentView[];
+  poskoCount?: number;
+  mode?: 'realtime' | 'simulasi';
   notifications: Array<Record<string, unknown>>;
   events: Array<Record<string, unknown>>;
   deliveryLog: Array<Record<string, unknown>>;

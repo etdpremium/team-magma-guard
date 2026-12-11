@@ -24,6 +24,8 @@ export interface TeaRow {
   lng: number;
   capacity: number;
   occupied: number;
+  pic: string | null;
+  pic_phone: string | null;
 }
 export interface ResidentRow {
   id: string;
@@ -118,14 +120,19 @@ export class Repo {
   allTeas(): TeaRow[] {
     return this.db.all<TeaRow>(`SELECT * FROM tea ORDER BY volcano_code, name`);
   }
-  upsertTea(t: Omit<TeaRow, 'occupied'> & { occupied?: number }): void {
+  upsertTea(t: Omit<TeaRow, 'occupied'> & { occupied?: number; pic?: string | null; pic_phone?: string | null }): void {
     this.db.run(
-      `INSERT INTO tea (id,name,volcano_code,lat,lng,capacity,occupied)
-       VALUES (?,?,?,?,?,?,?)
+      `INSERT INTO tea (id,name,volcano_code,lat,lng,capacity,occupied,pic,pic_phone)
+       VALUES (?,?,?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET name=excluded.name,volcano_code=excluded.volcano_code,
-         lat=excluded.lat,lng=excluded.lng,capacity=excluded.capacity`,
+         lat=excluded.lat,lng=excluded.lng,capacity=excluded.capacity,
+         pic=excluded.pic,pic_phone=excluded.pic_phone`,
       t.id, t.name, t.volcano_code, t.lat, t.lng, t.capacity, t.occupied ?? 0,
+      t.pic ?? null, t.pic_phone ?? null,
     );
+  }
+  setTeaContact(id: string, pic: string | null, picPhone: string | null): void {
+    this.db.run(`UPDATE tea SET pic = ?, pic_phone = ? WHERE id = ?`, pic, picPhone, id);
   }
 
   // --- residents ---
@@ -179,11 +186,23 @@ export class Repo {
     return (row?.c ?? 0) > 0;
   }
   createEvent(e: Omit<AlertEventRow, 'created_at'>): AlertEventRow {
+    // INSERT OR IGNORE + UNIQUE(volcano_code, external_id) = idempotency:
+    // event yang sama (mis. poller ulang setelah fallback snapshot) tidak
+    // dibuat dua kali. Baris hasil bisa ber-ID berbeda (event lama) — pemanggil
+    // wajib membandingkan row.id dengan e.id untuk mendeteksi ulangan.
     this.db.run(
       `INSERT OR IGNORE INTO alert_event (id,volcano_code,kind,external_id,payload) VALUES (?,?,?,?,?)`,
       e.id, e.volcano_code, e.kind, e.external_id, e.payload,
     );
-    return this.db.get<AlertEventRow>(`SELECT * FROM alert_event WHERE id = ?`, e.id)!;
+    const row =
+      this.db.get<AlertEventRow>(`SELECT * FROM alert_event WHERE id = ?`, e.id) ??
+      this.db.get<AlertEventRow>(
+        `SELECT * FROM alert_event WHERE volcano_code = ? AND external_id = ?`,
+        e.volcano_code,
+        e.external_id,
+      );
+    if (!row) throw new Error(`alert_event tidak dapat dibuat/ditemukan (${e.volcano_code}/${e.external_id})`);
+    return row;
   }
   recentEvents(limit = 20): AlertEventRow[] {
     return this.db.all<AlertEventRow>(

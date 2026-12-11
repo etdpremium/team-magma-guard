@@ -18,8 +18,16 @@ import { fetchOsrmRoute } from '../routing/osrm.js';
 
 /** Abstraksi channel notifikasi — WhatsApp & Telegram keduanya memenuhi ini. */
 export interface NotifyProvider {
-  sendText(to: string, body: string): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
-  sendAudio(to: string, audioUrl: string, caption?: string): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
+  sendText(
+    to: string,
+    body: string,
+    actionUrl?: string,
+  ): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
+  sendAudio(
+    to: string,
+    audioUrl: string,
+    caption?: string,
+  ): Promise<{ ok: boolean; messageId: string | null; error: string | null; simulated: boolean }>;
 }
 
 export class Dispatcher {
@@ -41,13 +49,17 @@ export class Dispatcher {
   async dispatch(d: EngineDecision, volcano: VolcanoRow): Promise<number> {
     if (!d.notifyResidents) return 0;
 
+    const eventId = `evt-${crypto.randomUUID()}`;
     const eventRow = this.repo.createEvent({
-      id: `evt-${crypto.randomUUID()}`,
+      id: eventId,
       volcano_code: d.volcanoCode,
       kind: d.eventKind ?? 'LEVEL_CHANGE',
       external_id: d.externalId ?? `sim-${Date.now()}`,
       payload: JSON.stringify({ reason: d.reason, indexScore: d.indexScore, level: d.level }),
     });
+    // Idempotency: external_id yang sama pernah diproses → jangan kirim
+    // notifikasi ganda (mis. poller ulang setelah fallback snapshot MAGMA).
+    if (eventRow.id !== eventId) return 0;
 
     const residents = this.repo.residentsForVolcano(d.volcanoCode);
     const stage = d.toStage === 'EVAKUASI' ? 'EVAKUASI' : d.toStage === 'SIAGA' ? 'SIAGA' : 'ALL_CLEAR';
@@ -114,27 +126,48 @@ export class Dispatcher {
     });
   }
 
-  /** Pump: send queued notifications through the WhatsApp provider (with retry). */
+  /** Pump: send queued notifications through the provider (with retry). */
   async pump(): Promise<number> {
     const pending = this.repo.pendingNotifications();
     let sent = 0;
     for (const n of pending) {
-      const resident = this.repo.residentsForVolcano(
-        this.repo.recentEvents(50).find((e) => e.id === n.event_id)?.volcano_code ?? '',
-      ).find((r) => r.id === n.resident_id);
-      if (!resident) continue;
-
-      const result = await this.channel.sendText(resident.phone, n.text);
-      if (result.ok) {
-        this.repo.markNotification(n, result.simulated ? 'simulated' : 'sent', null, result.messageId, this.channelName);
-        sent++;
-        if (n.voice_url) {
-          // Voice note follows the text (Rule R7: text first, voice second).
-          const voiceUrl = n.voice_url.startsWith('http') ? n.voice_url : `${this.cfg.publicBaseUrl}${n.voice_url}`;
-          await this.channel.sendAudio(resident.phone, voiceUrl).catch(() => null);
+      // Setiap notifikasi dipompa secara mandiri — kegagalan satu pesan tidak
+      // boleh menggagalkan seluruh antrian.
+      try {
+        const evt = this.repo.recentEvents(50).find((e) => e.id === n.event_id);
+        if (!evt) {
+          console.warn(`[pump] event ${n.event_id} tidak ditemukan — notifikasi ${n.id} dilewati`);
+          continue;
         }
-      } else {
-        this.repo.failNotification(n, result.error ?? 'unknown', this.channelName);
+        const resident = this.repo.residentsForVolcano(evt.volcano_code).find((r) => r.id === n.resident_id);
+        if (!resident) {
+          console.warn(`[pump] warga ${n.resident_id} tidak ditemukan — notifikasi ${n.id} dilewati`);
+          continue;
+        }
+
+        // Tombol peta personal hanya untuk EVAKUASI (§ Telegram inline keyboard).
+        const actionUrl = n.stage === 'EVAKUASI'
+          ? `${this.cfg.publicBaseUrl}/pantau?t=${resident.token}`
+          : undefined;
+        const result = await this.channel.sendText(resident.phone, n.text, actionUrl);
+        if (result.ok) {
+          this.repo.markNotification(n, result.simulated ? 'simulated' : 'sent', null, result.messageId, this.channelName);
+          sent++;
+          if (n.voice_url) {
+            // Voice note follows the text (Rule R7: text first, voice second).
+            const voiceUrl = n.voice_url.startsWith('http') ? n.voice_url : `${this.cfg.publicBaseUrl}${n.voice_url}`;
+            await this.channel.sendAudio(resident.phone, voiceUrl).catch(() => null);
+          }
+        } else {
+          this.repo.failNotification(n, result.error ?? 'unknown', this.channelName);
+        }
+      } catch (err) {
+        console.error(`[pump] notifikasi ${n.id} gagal dipompa:`, err instanceof Error ? err.message : err);
+        try {
+          this.repo.failNotification(n, err instanceof Error ? err.message : 'unknown', this.channelName);
+        } catch {
+          /* jangan biarkan pelaporan error menghentikan pump */
+        }
       }
     }
     return sent;

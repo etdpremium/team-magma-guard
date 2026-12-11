@@ -80,7 +80,7 @@ function WargaDashboard({
   token: string;
   updated: string | null;
 }) {
-  const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm } = data;
+  const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm, mode } = data;
   const myCode = resident?.volcano_code ?? null;
   const mine = volcanoes.find((v) => v.code === myCode) ?? volcanoes[0] ?? null;
   const siagaCount = mine?.stage === 'SIAGA' ? 1 : 0;
@@ -92,11 +92,73 @@ function WargaDashboard({
     ['Siaga', siagaCount, ''],
     ['Evakuasi', evakuasiCount, ''],
     ['Posko Aman', teas?.length ?? 0, ''],
-    ['Jarak ke Kawah', distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`, ''],
+    // Label HP (<= 8 huruf) supaya pas 5-kolom 390px; label panjang di desktop
+    ['Jarak Kawah', distToCraterKm == null ? '-' : `${distToCraterKm.toFixed(1)} km`, 'Jarak ke Kawah'],
   ];
 
+  const [popupDismissed, setPopupDismissed] = useState(false);
+  // § Popup realtime: hanya saat mode REALTIME & warga punya gunung yang
+  // dipantau. SIAGA → "belum peringatan"; NORMAL → "tidak ada peringatan".
+  const showSiagaPopup = mode === 'realtime' && mine?.stage === 'SIAGA' && !popupDismissed;
+  const showNormalPopup = mode === 'realtime' && mine?.stage === 'NORMAL' && !popupDismissed;
+
   return (
-    <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-50 overflow-hidden">
+    <div className="h-[100dvh] lg:h-full flex flex-col bg-slate-100 overflow-hidden">
+      {/* Popup status realtime (di HP muncul sebagai overlay di atas halaman) */}
+      {showSiagaPopup && (
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-slate-900/40 p-4" onClick={() => setPopupDismissed(true)}>
+          <div
+            className="max-w-sm w-full bg-white rounded-2xl shadow-2xl border border-amber-200 p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid place-items-center w-11 h-11 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                <Icon name="alert" size={22} />
+              </span>
+              <div>
+                <div className="font-bold text-slate-900">Status ini masih Siaga</div>
+                <p className="text-sm text-slate-600 mt-1">
+                  Belum ada peringatan. {mine?.name} berstatus <strong>{mine?.levelLabel}</strong>.
+                  Tetap pantau halaman ini — Anda akan diberi tahu bila kondisi meningkat.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setPopupDismissed(true)}
+              className="mt-4 w-full px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
+      {showNormalPopup && (
+        <div className="fixed inset-0 z-[2000] grid place-items-center bg-slate-900/40 p-4" onClick={() => setPopupDismissed(true)}>
+          <div
+            className="max-w-sm w-full bg-white rounded-2xl shadow-2xl border border-emerald-200 p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid place-items-center w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                <Icon name="check" size={22} />
+              </span>
+              <div>
+                <div className="font-bold text-slate-900">Status Realtime: Normal</div>
+                <p className="text-sm text-slate-600 mt-1">
+                  {mine?.name ? `${mine.name} dalam kondisi normal. ` : ''}
+                  Tidak ada peringatan aktif saat ini.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setPopupDismissed(true)}
+              className="mt-4 w-full px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      )}
       {/* Header — sesuai Command Center: badge sumber + jam update */}
       <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
         <div className="flex items-center justify-between flex-wrap gap-3">
@@ -123,6 +185,15 @@ function WargaDashboard({
                 {dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
+            {mode === 'simulasi' && (
+              <span
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium bg-violet-50 text-violet-700 border border-violet-200"
+                title="Command Center sedang menjalankan skenario tes"
+              >
+                <span className="inline-block w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
+                SKENARIO TES
+              </span>
+            )}
             {updated && (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-slate-400">
                 <Icon name="clock" size={13} />
@@ -134,7 +205,7 @@ function WargaDashboard({
                 sessionStorage.removeItem('mg-token');
                 window.location.href = '/';
               }}
-              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
+              className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-700 font-medium"
             >
               <Icon name="logout" size={14} />
               Keluar
@@ -143,15 +214,21 @@ function WargaDashboard({
         </div>
       </header>
 
-      {/* Counter bar — satu baris; desktop: grid 5-kolom sejajar presisi */}
-      <div className="shrink-0 flex items-center overflow-x-auto sm:grid sm:grid-cols-5 border-b border-slate-200 bg-white text-xs">
-        {counters.map(([label, n]) => (
+      {/* Counter bar — pas tanpa scroll: HP 5-kolom ringkas (nilai di atas,
+          label di bawah), desktop 5-kolom sejajar */}
+      <div className="shrink-0 grid grid-cols-5 border-b border-slate-200 bg-white">
+        {counters.map(([label, n, desktopLabel]) => (
           <div
             key={String(label)}
-            className="flex items-center gap-2 px-3 sm:px-4 py-2.5 border-r border-slate-100 whitespace-nowrap sm:border-r last:border-r-0"
+            className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 px-1.5 sm:px-4 py-2 border-r border-slate-100 min-w-0"
           >
-            <span className="font-bold tabular-nums text-slate-900 text-base leading-none">{n}</span>
-            <span className="text-slate-500 font-medium text-[11px] sm:text-xs">{label}</span>
+            <span className="font-bold tabular-nums text-slate-900 text-sm sm:text-base leading-normal truncate">
+              {n}
+            </span>
+            <span className="text-slate-500 font-medium text-[9px] sm:text-[11px] leading-tight truncate">
+              <span className="sm:hidden">{label}</span>
+              <span className="hidden sm:inline">{desktopLabel || label}</span>
+            </span>
           </div>
         ))}
       </div>
@@ -286,9 +363,29 @@ function WargaDashboard({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 mt-1.5 text-[11px] font-medium" style={{ color: OPS }}>
-                  <Icon name="globe" size={11} />
-                  Buka di Google Maps
+                {t.pic && (
+                  <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-600">
+                    <Icon name="users" size={11} />
+                    <span className="truncate">PJ: {t.pic}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  {t.picPhone ? (
+                    <a
+                      href={`tel:${t.picPhone.replace(/[^0-9+]/g, '')}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-700 hover:underline"
+                    >
+                      <Icon name="phone" size={11} />
+                      {t.picPhone}
+                    </a>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium" style={{ color: OPS }}>
+                    <Icon name="globe" size={11} />
+                    Maps
+                  </span>
                 </div>
               </a>
             ))}
@@ -593,10 +690,4 @@ function fmtTime(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-function voiceLabel(lang: string): string {
-  if (lang === 'jv') return 'Voice note Bahasa Jawa';
-  if (lang === 'su') return 'Voice note Bahasa Sunda';
-  return 'Tanpa voice note (teks saja)';
 }

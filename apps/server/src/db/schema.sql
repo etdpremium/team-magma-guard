@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS tea (
   lat REAL NOT NULL,
   lng REAL NOT NULL,
   capacity INTEGER NOT NULL DEFAULT 500,
-  occupied INTEGER NOT NULL DEFAULT 0
+  occupied INTEGER NOT NULL DEFAULT 0,
+  pic TEXT,
+  pic_phone TEXT
 );
 
 -- ============ residents ============

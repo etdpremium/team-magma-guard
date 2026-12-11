@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiGet, apiPost, sseUrl, type AdminState, type VolcanoView } from '../api.js';
+import { apiGet, apiPost, sseUrl, type AdminState, type ResidentView, type VolcanoView } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
 import { MAP_COLORS } from '../lib/mapStyle.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
@@ -98,11 +98,23 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
   const [focused, setFocused] = useState<string | null>(null);
   const [tab, setTab] = useState<'hazard' | 'delivery'>('hazard');
   const [panel, setPanel] = useState<'status' | 'map' | 'alerts'>('map');
+  const [mode, setMode] = useState<'realtime' | 'simulasi'>('realtime');
+  const [modeMsg, setModeMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const es = new EventSource(sseUrl('admin'));
     es.onmessage = () => setTick((t) => t + 1);
     return () => es.close();
+  }, []);
+
+  // Marker peta memancarkan fokus gunung (klik ▲ → fokus ring).
+  useEffect(() => {
+    const h = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      setFocused(code);
+    };
+    window.addEventListener('mg-focus', h as EventListener);
+    return () => window.removeEventListener('mg-focus', h as EventListener);
   }, []);
 
   useEffect(() => {
@@ -118,8 +130,46 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         apiGet<{ volcanoes: VolcanoView[] }>('/api/pantau'),
       ]);
       setCtx({ state: s, pantau: p.volcanoes });
+      if (s.mode) setMode(s.mode);
     } catch {
       // ignore
+    }
+  }
+
+  async function setRuntimeMode(m: 'realtime' | 'simulasi') {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/admin/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify({ mode: m }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string };
+      setModeMsg(body.message ?? null);
+      setTick((t) => t + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function realtimeTest(volcanoCode: string) {
+    setBusy(true);
+    setLog((l) => [`${new Date().toLocaleTimeString('id-ID')} → tes realtime ${volcanoCode}`, ...l]);
+    try {
+      const res = await fetch('/api/admin/realtime-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify({ volcanoCode }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { stage?: string; error?: string };
+      setModeMsg(
+        body.error
+          ? body.error
+          : `Tes realtime: status resmi terkini ${volcanoCode} = ${String(body.stage ?? '?').toUpperCase()} — notifikasi terkirim ke warga.`,
+      );
+      setTick((t) => t + 1);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -127,11 +177,13 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
     setBusy(true);
     setLog((l) => [`${new Date().toLocaleTimeString('id-ID')} → ${kind} ${volcanoCode}`, ...l]);
     try {
-      await fetch('/api/admin/simulate', {
+      const res = await fetch('/api/admin/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
         body: JSON.stringify({ kind, volcanoCode, ...extra }),
       });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (body.error) setModeMsg(body.error);
       setTick((t) => t + 1);
     } finally {
       setBusy(false);
@@ -195,6 +247,20 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 {state.dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium border ${
+                mode === 'realtime'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-violet-50 text-violet-700 border-violet-200'
+              }`}
+            >
+              <span
+                className={`inline-block w-2 h-2 rounded-full ${
+                  mode === 'realtime' ? 'bg-emerald-500 animate-pulse' : 'bg-violet-500'
+                }`}
+              />
+              {mode === 'realtime' ? 'MODE REALTIME' : 'MODE SKENARIO'}
+            </span>
             <span className="hidden md:inline-flex items-center gap-1.5">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               {state.subscribers.admin} admin · {state.subscribers.pantau} warga terhubung
@@ -217,7 +283,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           ['VEN', venCount],
           ['Warga', state.residents.length],
           ['Terkirim', sentCount],
-          ['Posko', 8],
+          ['Posko', state.poskoCount ?? 0],
           ['Simulasi', simCount],
         ] as const).map(([label, n]) => (
           <div
@@ -254,47 +320,175 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
 
       {/* 3-column dashboard body (mobile: tampil sesuai tab terpilih) */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-[280px_1fr_320px] min-h-0">
-        {/* Left panel — status & aksi gunung */}
+        {/* Left panel — mode operasi & status gunung */}
         <aside
           className={`border-r border-slate-200 bg-white overflow-y-auto p-4 min-h-0 order-2 lg:order-1 ${
             panel === 'status' ? 'block' : 'hidden lg:block'
           }`}
         >
-          <PanelTitle icon="alert">Status &amp; Aksi Cepat</PanelTitle>
-          <div className="space-y-1.5">
-            {pantau.map((v) => (
-              <button
-                key={v.code}
-                onClick={() => setFocused(focused === v.code ? null : v.code)}
-                className={`w-full text-left p-3 rounded-lg border transition ${
-                  focused === v.code
-                    ? 'bg-cyan-50 border-cyan-400'
-                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm">{v.name}</span>
-                  <StageChip stage={v.stage} />
-                </div>
-                <div className="text-[11px] text-slate-600 mt-1.5 flex items-center gap-1.5">
-                  <Icon name="activity" size={12} />
-                  <span className="font-medium">{v.levelLabel}</span>
-                  <span className="text-slate-400">· Indikator {v.indexScore}/100</span>
-                </div>
-                {v.wind && (
-                  <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
-                    <Icon name="wind" size={12} />
-                    Angin ke <span className="capitalize text-slate-700 font-medium">{compass(v.wind.bearingDeg)}</span>
+          <PanelTitle icon="activity">Mode &amp; Status</PanelTitle>
+
+          {/* Mode REALTIME */}
+          <div
+            className={`rounded-lg border p-3.5 mb-3 transition ${
+              mode === 'realtime' ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`grid place-items-center w-8 h-8 rounded-lg text-white shrink-0 ${
+                    mode === 'realtime' ? 'bg-emerald-600' : 'bg-slate-400'
+                  }`}
+                >
+                  <Icon name="globe" size={16} />
+                </span>
+                <div>
+                  <div className="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    Tes Status Realtime
+                    {mode === 'realtime' && <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">AKTIF</span>}
                   </div>
-                )}
-                <div className="flex gap-1.5 mt-2.5">
-                  <SimBtn disabled={busy} onClick={() => simulate('level', v.code, { level: 3 })} label="Naik Level" />
-                  <SimBtn disabled={busy} onClick={() => simulate('eruption', v.code)} label="Erupsi" className="bg-red-700" />
-                  <SimBtn disabled={busy} onClick={() => simulate('decay', v.code)} label="Aman" className="bg-emerald-700" />
+                  <div className="text-[11px] text-slate-500">Data status langsung dari MAGMA API</div>
                 </div>
-              </button>
-            ))}
+              </div>
+            </div>
+            <div className="mt-2.5 space-y-1">
+              {pantau.map((v) => (
+                <button
+                  key={`rt-${v.code}`}
+                  disabled={busy}
+                  onClick={() => realtimeTest(v.code)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs transition ${
+                    mode === 'realtime'
+                      ? 'bg-white border-emerald-200 hover:border-emerald-400'
+                      : 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed'
+                  }`}
+                  title={mode === 'realtime' ? `Tes notifikasi realtime ${v.name}` : 'Aktifkan mode realtime dulu'}
+                >
+                  <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                    <Icon name="volcano" size={12} />
+                    {v.name}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {v.stage !== 'NORMAL' && (
+                      <span
+                        className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                          v.stage === 'EVAKUASI'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {v.stage === 'EVAKUASI' ? '⚠ ERUPSI' : 'SIAGA'}
+                      </span>
+                    )}
+                    <Icon name="arrow-right" size={12} className="text-slate-400" />
+                  </span>
+                </button>
+              ))}
+            </div>
+            {mode === 'simulasi' && (
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200 text-[10px] text-slate-500 flex items-start gap-1.5">
+                <Icon name="info" size={11} className="mt-0.5 shrink-0" />
+                <span>Tes realtime terkunci saat mode skenario aktif. Aktifkan mode realtime untuk mengetesnya.</span>
+              </div>
+            )}
           </div>
+
+          {/* Mode SKENARIO TES */}
+          <div
+            className={`rounded-lg border p-3.5 mb-3 transition ${
+              mode === 'simulasi' ? 'bg-violet-50 border-violet-300' : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`grid place-items-center w-8 h-8 rounded-lg text-white shrink-0 ${
+                    mode === 'simulasi' ? 'bg-violet-600' : 'bg-slate-400'
+                  }`}
+                >
+                  <Icon name="alert" size={16} />
+                </span>
+                <div>
+                  <div className="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    Tes Status Saat Erupsi
+                    {mode === 'simulasi' && <span className="text-[9px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">AKTIF</span>}
+                  </div>
+                  <div className="text-[11px] text-slate-500">Simulasi skenario: siaga, erupsi, aman</div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-2.5 space-y-1.5">
+              {pantau.map((v) => (
+                <div
+                  key={`sim-${v.code}`}
+                  className={`p-2.5 rounded-md border text-xs transition ${
+                    mode === 'simulasi'
+                      ? 'bg-white border-violet-200'
+                      : 'bg-slate-100 border-slate-200 opacity-60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                      <Icon name="volcano" size={12} />
+                      {v.name}
+                    </span>
+                    <StageChip stage={v.stage} />
+                  </div>
+                  <div className="flex gap-1.5 mt-2">
+                    <SimBtn
+                      disabled={busy || mode !== 'simulasi'}
+                      onClick={() => simulate('level', v.code, { level: 3 })}
+                      label="Siaga"
+                    />
+                    <SimBtn
+                      disabled={busy || mode !== 'simulasi'}
+                      onClick={() => simulate('eruption', v.code)}
+                      label="Erupsi"
+                      className="bg-red-700"
+                    />
+                    <SimBtn
+                      disabled={busy || mode !== 'simulasi'}
+                      onClick={() => simulate('decay', v.code)}
+                      label="Aman"
+                      className="bg-emerald-700"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            {mode === 'realtime' && (
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200 text-[10px] text-slate-500 flex items-start gap-1.5">
+                <Icon name="info" size={11} className="mt-0.5 shrink-0" />
+                <span>Tes erupsi terkunci saat mode realtime aktif. Nonaktifkan realtime untuk menjalankan skenario.</span>
+              </div>
+            )}
+          </div>
+
+          {/* Tombol alih mode — mutually exclusive */}
+          <div className="flex gap-2">
+            <button
+              disabled={busy || mode === 'realtime'}
+              onClick={() => setRuntimeMode('realtime')}
+              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            >
+              Mode Realtime
+            </button>
+            <button
+              disabled={busy || mode === 'simulasi'}
+              onClick={() => setRuntimeMode('simulasi')}
+              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
+            >
+              Mode Skenario
+            </button>
+          </div>
+
+          {modeMsg && (
+            <div className="mt-2.5 p-2.5 rounded-md bg-cyan-50 border border-cyan-200 text-[11px] text-cyan-800 flex items-start gap-1.5">
+              <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+              <span>{modeMsg}</span>
+            </div>
+          )}
 
           <PanelTitle icon="route" className="mt-6">
             Posko &amp; Warga Terdaftar
@@ -347,7 +541,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           </div>
           <div className="flex-1 overflow-y-auto p-4">
             {tab === 'hazard' ? (
-              <AlertList pantau={pantau} notifications={state.notifications} />
+              <AlertList pantau={pantau} notifications={state.notifications} mode={mode} residents={state.residents} />
             ) : (
               <DeliveryList log={state.deliveryLog} />
             )}
@@ -469,6 +663,9 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
         color,
         label: v.name,
         icon: '▲',
+        onClick: () => {
+          window.dispatchEvent(new CustomEvent('mg-focus', { detail: v.code }));
+        },
       } as MapMarker;
     })
     .filter((x): x is MapMarker => x !== null);
@@ -540,11 +737,18 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
 function AlertList({
   pantau,
   notifications,
+  mode,
+  residents,
 }: {
   pantau: VolcanoView[];
   notifications: AdminState['notifications'];
+  mode: 'realtime' | 'simulasi';
+  residents: ResidentView[];
 }) {
   const active = pantau.filter((v) => v.stage !== 'NORMAL');
+  const resName = new Map(residents.map((r) => [r.id, r.name]));
+  const fmtResident = (id: string) =>
+    resName.get(id) ?? id.replace(/^res-demo-/, 'warga-').replace(/^res-/, 'warga-');
 
   return (
     <div>
@@ -552,41 +756,42 @@ function AlertList({
         <EmptyState icon="check" text="Tidak ada peringatan aktif. Semua gunung api dalam tahap NORMAL." />
       )}
 
-      {active.map((v) => (
-        <div
-          key={v.code}
-          className={`rounded-lg border p-3.5 mb-3 ${
-            v.stage === 'EVAKUASI'
-              ? 'bg-red-50 border-red-300'
-              : 'bg-amber-50 border-amber-300'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2">
-              <Icon name="alert" size={16} className={v.stage === 'EVAKUASI' ? 'text-red-400' : 'text-amber-400'} />
-              <span className="font-bold text-sm">{v.name}</span>
-            </div>
-            <StageChip stage={v.stage} />
-          </div>
-          <AlertRow label="Status resmi" value={v.levelLabel} />
-          {v.since && (
-            <AlertRow label="Berlaku sejak" value={fmtTime(v.since)} />
-          )}
-          {v.wind && (
-            <AlertRow label="Arah angin" value={`${compass(v.wind.bearingDeg)} · ${Math.round(v.wind.speedKmh)} km/jam`} />
-          )}
-          {v.danger && v.danger.sectors.length > 0 && (
-            <AlertRow label="Sektor terdampak" value={v.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')} />
-          )}
-          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-slate-400">
-            <Icon name="info" size={12} />
-            {(notifications as Array<Record<string, unknown>>)
-              .filter((n) => String(n.stage) === v.stage)
-              .slice(-1)[0] &&
-              'Notifikasi WhatsApp terakhir telah dikirim ke warga terdaftar.'}
-          </div>
+      {/* Status & Darurat — ringkasan per mode */}
+      <div
+        className={`rounded-lg border p-3.5 mb-3 ${
+          mode === 'realtime' ? 'bg-emerald-50 border-emerald-300' : 'bg-violet-50 border-violet-300'
+        }`}
+      >
+        <div className="flex items-center gap-2 mb-2">
+          <Icon name={mode === 'realtime' ? 'globe' : 'alert'} size={15} className={mode === 'realtime' ? 'text-emerald-600' : 'text-violet-600'} />
+          <span className="font-bold text-sm text-slate-800">
+            {mode === 'realtime' ? 'Status Realtime MAGMA' : 'Status Skenario Tes'}
+          </span>
         </div>
-      ))}
+        <div className="space-y-1.5">
+          {pantau.map((v) => (
+            <div key={v.code} className="flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded-md bg-white/60">
+              <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                <Icon name="volcano" size={12} />
+                {v.name}
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">{v.levelLabel}</span>
+                <span className="text-slate-400">Indikator {v.indexScore}/100</span>
+                {v.stage === 'EVAKUASI' ? (
+                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
+                    ⚠ ERUPSI
+                  </span>
+                ) : v.stage === 'SIAGA' ? (
+                  <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
+                    SIAGA
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {notifications.length > 0 && (
         <>
@@ -597,15 +802,10 @@ function AlertList({
             {(notifications as Array<Record<string, unknown>>).slice(0, 10).map((n, i) => (
               <div key={i} className="p-2.5 rounded-md bg-slate-50 border border-slate-200 text-xs">
                 <div className="flex justify-between gap-2 items-center">
-                  <span className="font-semibold text-slate-700">
-                    {String(n.resident_id).replace('res-demo-', 'warga-')}
-                  </span>
+                  <span className="text-slate-700 font-mono truncate">{fmtResident(String(n.resident_id))}</span>
                   <span
                     className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-                    style={{
-                      background: `${OPS}1a`,
-                      color: OPS_DARK,
-                    }}
+                    style={{ background: `${OPS}1a`, color: OPS_DARK }}
                   >
                     {String(n.stage)}
                   </span>

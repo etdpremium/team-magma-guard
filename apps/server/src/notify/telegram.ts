@@ -24,14 +24,24 @@ export class TelegramProvider {
     private readonly cfg: Pick<AppConfig, 'telegramBotToken' | 'telegramChatId'>,
   ) {}
 
-  async sendText(to: string, body: string): Promise<TgSendResult> {
+  async sendText(to: string, body: string, actionUrl?: string): Promise<TgSendResult> {
     // `to` (nomor telepon) tidak dipakai Telegram — chat ID dari env. Pertahankan
     // signature agar bisa ditukar dengan WhatsAppProvider secara polimorfik.
     void to;
     if (!this.cfg.telegramBotToken || !this.cfg.telegramChatId) {
       return { ok: true, messageId: null, error: null, simulated: true };
     }
-    return this.send('sendMessage', { chat_id: this.cfg.telegramChatId, text: body });
+    const payload: Record<string, unknown> = { chat_id: this.cfg.telegramChatId, text: body };
+    // Untuk EVAKUASI, lampirkan tombol inline yang membuka halaman peringatan
+    // pribadi warga (peta situasi + rute aman) — teks pesan tetap singkat & tanpa URL.
+    if (actionUrl) {
+      payload.reply_markup = {
+        inline_keyboard: [
+          [{ text: 'Buka Halaman Peringatan', url: actionUrl }],
+        ],
+      };
+    }
+    return this.send('sendMessage', payload);
   }
 
   async sendAudio(to: string, audioUrl: string, caption?: string): Promise<TgSendResult> {

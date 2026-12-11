@@ -111,10 +111,10 @@ export class MagmaClient {
 
   /** Login and cache the Bearer token until its stated expiry. */
   async login(): Promise<string> {
-    // Hormati batas MAGMA: jangan merangkai percobaan login (aturan: 1 login/jam).
+    // Hormati batas MAGMA §3: maksimal 1 percobaan login per jam.
     const sinceLast = Date.now() - this.lastLoginAt;
-    if (this.lastLoginFailed && sinceLast < 60_000) {
-      throw new Error(`MAGMA login diblok (cooldown ${Math.ceil((60_000 - sinceLast) / 1000)}s)`);
+    if (this.lastLoginFailed && sinceLast < 3_600_000) {
+      throw new Error(`MAGMA login diblok (cooldown 1 jam, sisa ${Math.ceil((3_600_000 - sinceLast) / 60_000)} menit)`);
     }
     this.lastLoginAt = Date.now();
     const url = `${BASE}/login/stakeholder?app_id=${encodeURIComponent(

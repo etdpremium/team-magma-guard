@@ -24,7 +24,9 @@ export interface WaSendResult {
 export class WhatsAppProvider {
   constructor(private readonly cfg: Pick<AppConfig, 'waAccessToken' | 'waPhoneNumberId' | 'waEnabled'>) {}
 
-  async sendText(to: string, body: string): Promise<WaSendResult> {
+  async sendText(to: string, body: string, actionUrl?: string): Promise<WaSendResult> {
+    // actionUrl (tombol Telegram) tidak dipakai WhatsApp — teks pesan tetap bersih.
+    void actionUrl;
     return this.send(to, { type: 'text', text: { preview_url: false, body } });
   }
 

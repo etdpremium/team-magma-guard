@@ -61,6 +61,10 @@ export interface Tea {
   lng: number;
   capacity: number;
   occupied: number;
+  /** Penanggung jawab posko (untuk verifikasi admin). */
+  pic?: string | null;
+  /** Nomor kontak penanggung jawab posko (nomor dinas, bisa dihubungi admin). */
+  picPhone?: string | null;
 }
 
 export type AlertEventKind = 'LEVEL_CHANGE' | 'VEN' | 'VONA_ADVISORY' | 'INDEX_THRESHOLD' | 'SIMULATION';

@@ -11,6 +11,7 @@ import { parseLevel } from '../magma/client.js';
 import { StateEngine } from './state.js';
 import { Dispatcher } from './dispatcher.js';
 import { SseBus } from './sse.js';
+import { getMode, setMode } from './mode.js';
 import { resolveRoot } from '../node-paths.js';
 
 export class Poller {
@@ -51,6 +52,22 @@ export class Poller {
     this.timer = setInterval(() => this.tick(), intervalMs);
   }
 
+  /**
+   * Hentikan polling live (mode SKENARIO TES). engine_state tidak ditimpa,
+   * sehingga hasil skenario demo stabil selama mode simulasi aktif.
+   */
+  stopLive(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Lanjutkan polling live (mode REALTIME kembali diaktifkan admin). */
+  resumeLive(): void {
+    this.start();
+  }
+
   /** Status sumber data untuk transparansi UI (Ketentuan Teknis §8). */
   sourceStatus(): { live: boolean; lastFetchedAt: string | null } {
     return { live: this.cfg.dataSource === 'live' && this.liveOk, lastFetchedAt: this.lastBundleAt };
@@ -62,6 +79,8 @@ export class Poller {
   }
 
   private async tick(): Promise<void> {
+    // Mode SKENARIO TES: polling live dihentikan total (lihat stopLive()).
+    if (getMode() === 'simulasi') return;
     if (this.busy) return;
     this.busy = true;
     try {
@@ -75,6 +94,8 @@ export class Poller {
 
   /** One full poll cycle. Callable from Cron Trigger on Workers. */
   async pollOnce(): Promise<void> {
+    // Jangan pernah menimpa engine_state saat admin sedang menjalankan skenario.
+    if (getMode() === 'simulasi') return;
     // Refresh the volcano roster from the status payload (keeps it in sync).
     let bundle: MagmaBundle;
     try {

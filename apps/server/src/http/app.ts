@@ -21,6 +21,7 @@ import { computeEscalationIndex } from '@magma-guard/shared';
 import { LEVEL_NAMES } from '@magma-guard/shared';
 import { haversineKm } from '@magma-guard/shared';
 import { dangerFromParsed } from '../routing/engine.js';
+import { getMode, setMode } from '../engine/mode.js';
 
 export interface AppContext {
   cfg: AppConfig;
@@ -116,6 +117,7 @@ export function buildApp(ctx: AppContext): Hono {
       volcanoes: view,
       checklist: resident ? repo.checklist(resident.id) : [],
       dataSource: poller.sourceStatus(),
+      mode: getMode(),
       // Posko aman + jarak rumah-kawah untuk peta situasi warga
       teas: resident
         ? repo.teas(resident.volcano_code ?? '').map((t) => ({
@@ -124,6 +126,8 @@ export function buildApp(ctx: AppContext): Hono {
             lat: t.lat,
             lng: t.lng,
             capacity: t.capacity,
+            pic: t.pic,
+            picPhone: t.pic_phone,
           }))
         : [],
       distToCraterKm: resident
@@ -164,6 +168,8 @@ export function buildApp(ctx: AppContext): Hono {
       lng: t.lng,
       capacity: t.capacity,
       occupied: t.occupied,
+      pic: t.pic,
+      picPhone: t.pic_phone,
     }));
     const route = await routing.routeResident(
       { lat: r.lat, lng: r.lng },
@@ -178,11 +184,11 @@ export function buildApp(ctx: AppContext): Hono {
     const byName = new Map(teas.map((t) => [t.name, t]));
     const rejectedPosko = route.rejectedRoutes.map((x) => {
       const t = byName.get(x.teaName);
-      return { ...x, lat: t?.lat ?? null, lng: t?.lng ?? null, capacity: t?.capacity ?? null };
+      return { ...x, lat: t?.lat ?? null, lng: t?.lng ?? null, capacity: t?.capacity ?? null, pic: t?.pic ?? null, picPhone: t?.picPhone ?? null };
     });
     const safePosko = teas
       .filter((t) => !rejectedPosko.some((x) => x.teaName === t.name))
-      .map((t) => ({ id: t.id, name: t.name, lat: t.lat, lng: t.lng, capacity: t.capacity }));
+      .map((t) => ({ id: t.id, name: t.name, lat: t.lat, lng: t.lng, capacity: t.capacity, pic: t.pic, picPhone: t.picPhone }));
     return c.json({
       resident: r,
       volcano,
@@ -219,6 +225,7 @@ export function buildApp(ctx: AppContext): Hono {
         state: repo.state(v.code),
       })),
       residents: repo.allVolcanoes().flatMap((v) => repo.residentsForVolcano(v.code)),
+      poskoCount: repo.allVolcanoes().reduce((n, v) => n + repo.teas(v.code).length, 0),
       notifications: repo.recentNotifications(30),
       events: repo.recentEvents(15),
       deliveryLog: repo.deliveryLog(40),
@@ -227,15 +234,33 @@ export function buildApp(ctx: AppContext): Hono {
         admin: SseBus.subscriberCount('admin'),
       },
       dataSource: poller.sourceStatus(),
+      mode: getMode(),
     });
   });
 
   app.post('/api/admin/simulate', async (c) => {
     const adminToken = c.req.header('x-admin-token') ?? '';
     if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    if (getMode() === 'realtime') {
+      return c.json(
+        {
+          error:
+            'Mode REALTIME sedang aktif — tes skenario dikunci. Nonaktifkan realtime terlebih dahulu.',
+        },
+        409,
+      );
+    }
     try {
       const input = simulateSchema.parse(await c.req.json());
       await runSimulation(ctx, input);
+      // Kirim notifikasi yang baru saja diantrekan (simulate tidak memompanya
+      // sendiri — tanpa ini antrian baru kosong sampai siklus poller berikutnya,
+      // yang tidak jalan saat mode simulasi).
+      try {
+        await ctx.dispatcher.pump();
+      } catch (err) {
+        console.error('[simulate] pump gagal:', err instanceof Error ? err.message : err);
+      }
       return c.json({ ok: true, message: 'Simulasi dijalankan' });
     } catch (err) {
       return zErrorResponse(c, err);
@@ -247,6 +272,116 @@ export function buildApp(ctx: AppContext): Hono {
     if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
     await poller.pollOnce();
     return c.json({ ok: true });
+  });
+
+  /**
+   * Mode operasi command center — REALTIME vs SKENARIO TES (mutually exclusive).
+   * GET  /api/admin/mode          → { mode }
+   * POST /api/admin/mode { mode } → beralih mode + trigger aksi otomatisnya.
+   *
+   * - 'realtime' : poller live dijalankan ulang (data resmi MAGMA kembali
+   *                menggerakkan engine). Tombol tes skenario dikunci.
+   * - 'simulasi' : polling live dihentikan; engine_state tidak ditimpa,
+   *                sehingga skenario demo stabil. Tombol tes aktif.
+   */
+  app.get('/api/admin/mode', (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    return c.json({ mode: getMode() });
+  });
+
+  app.post('/api/admin/mode', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as { mode?: string };
+    if (body.mode !== 'realtime' && body.mode !== 'simulasi') {
+      return c.json({ error: 'mode harus "realtime" atau "simulasi"' }, 400);
+    }
+    const prev = getMode();
+    if (body.mode === prev) return c.json({ ok: true, mode: prev, changed: false });
+
+    if (body.mode === 'simulasi') {
+      poller.stopLive();
+      setMode('simulasi');
+      SseBus.broadcast('admin', { type: 'mode', mode: 'simulasi' });
+      SseBus.broadcast('engine', { type: 'mode', mode: 'simulasi' });
+      return c.json({
+        ok: true, mode: 'simulasi', changed: true,
+        message: 'Mode SKENARIO TES aktif — polling live dihentikan.',
+      });
+    }
+
+    setMode('realtime');
+    // Reset stage engine ke level resmi terkini — skenario tes tidak boleh
+    // meninggalkan EVAKUASI palsu setelah admin kembali memakai data MAGMA.
+    // (FSM sendiri hanya menurunkan tahap saat Level ≤ 2, lihat rule R6.)
+    const nowIso = new Date().toISOString();
+    for (const v of repo.allVolcanoes()) {
+      const st = repo.state(v.code);
+      const official = v.current_level >= 4 ? 'EVAKUASI' : v.current_level === 3 ? 'SIAGA' : 'NORMAL';
+      if (st && st.stage !== official) {
+        repo.upsertState({ ...st, stage: official, since: nowIso });
+      }
+    }
+    SseBus.broadcast('admin', { type: 'mode', mode: 'realtime' });
+    SseBus.broadcast('engine', { type: 'mode', mode: 'realtime' });
+    SseBus.broadcast('engine', { type: 'refresh' });
+    try {
+      poller.resumeLive();
+    } catch (err) {
+      console.error('[mode] resumeLive gagal:', err instanceof Error ? err.message : err);
+    }
+    return c.json({
+      ok: true, mode: 'realtime', changed: true,
+      message: 'Mode REALTIME aktif — data MAGMA kembali dipakai engine.',
+    });
+  });
+
+  /**
+   * Tes status REALTIME — tarik kondisi resmi terkini dari MAGMA API, lalu
+   * kirim notifikasi yang sesuai (SIAGA / EVAKUASI / ALL_CLEAR). Menguji
+   * integrasi end-to-end dengan data asli, persis seperti saat gunung benar-benar
+   * berubah status. POST /api/admin/realtime-test { volcanoCode }
+   */
+  app.post('/api/admin/realtime-test', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as { volcanoCode?: string };
+    const code = body.volcanoCode ?? 'MER';
+    const volcano = repo.allVolcanoes().find((v) => v.code === code);
+    if (!volcano) return c.json({ error: 'volcano not found' }, 400);
+
+    try {
+      if (getMode() !== 'simulasi') await poller.pollOnce();
+    } catch (err) {
+      console.error('[realtime-test] poll gagal:', err instanceof Error ? err.message : err);
+    }
+    // Tahap diturunkan dari LEVEL RESMI terkini (hasil poll), bukan dari
+    // engine_state — agar pesan tes selalu konsisten dengan data MAGMA.
+    const st = repo.state(code);
+    const lvl = volcano.current_level;
+    const stage: 'NORMAL' | 'SIAGA' | 'EVAKUASI' = lvl >= 4 ? 'EVAKUASI' : lvl === 3 ? 'SIAGA' : 'NORMAL';
+
+    const decision = {
+      volcanoCode: code,
+      fromStage: stage,
+      toStage: stage,
+      reasonCode: 'R3' as const,
+      reason: `Tes realtime: Level resmi ${lvl} (${stage}) dari MAGMA API`,
+      eventKind: 'LEVEL_CHANGE' as const,
+      externalId: `rt-test-${code}-${Date.now()}`,
+      level: lvl,
+      indexScore: st?.last_index_score ?? 0,
+      indexFactors: [],
+      wind: st?.wind_json ? JSON.parse(st.wind_json) : null,
+      danger: st?.danger_json ? JSON.parse(st.danger_json) : null,
+      sourceExcerpt: 'Status resmi ditarik dari API MAGMA untuk verifikasi notifikasi.',
+      shareUrl: 'https://magma.esdm.go.id',
+      notifyResidents: true,
+    };
+    await ctx.dispatcher.dispatch(decision, volcano);
+    await ctx.dispatcher.pump();
+    return c.json({ ok: true, stage, indexScore: decision.indexScore });
   });
 
   /**
@@ -384,6 +519,9 @@ export function buildApp(ctx: AppContext): Hono {
   app.get('/api/sse/:channel', (c) => {
     const channel = c.req.param('channel') as 'engine' | 'admin';
     if (channel !== 'engine' && channel !== 'admin') return c.json({ error: 'channel tidak dikenal' }, 404);
+    // `start()` dipanggil sinkron oleh konstruktor ReadableStream — jangan
+    // merujuk `stream` di dalamnya (TDZ). Simpan cleanup di closure luar.
+    let cleanup: (() => void) | undefined;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const unsubscribe = SseBus.add(channel, controller);
@@ -394,14 +532,13 @@ export function buildApp(ctx: AppContext): Hono {
             clearInterval(keepAlive);
           }
         }, 30_000);
-        // cleanup hook
-        (stream as unknown as { _cleanup?: unknown })._cleanup = () => {
+        cleanup = () => {
           clearInterval(keepAlive);
           unsubscribe();
         };
       },
       cancel() {
-        (stream as unknown as { _cleanup?: () => void })._cleanup?.();
+        cleanup?.();
       },
     });
     return new Response(stream, {
