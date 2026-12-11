@@ -50,10 +50,17 @@ export interface ResidentView {
   token: string;
 }
 
+/** Status sumber data untuk transparansi (Ketentuan Teknis §8). */
+export interface DataSourceStatus {
+  live: boolean;
+  lastFetchedAt: string | null;
+}
+
 export interface PantauData {
   resident: ResidentView | null;
   volcanoes: VolcanoView[];
   checklist: { item: string; checked: number; checked_at: string | null }[];
+  dataSource?: DataSourceStatus;
 }
 
 export interface RouteView {
@@ -83,6 +90,7 @@ export interface AdminState {
   events: Array<Record<string, unknown>>;
   deliveryLog: Array<Record<string, unknown>>;
   subscribers: { pantau: number; admin: number };
+  dataSource?: DataSourceStatus;
 }
 
 export function sseUrl(channel: 'engine' | 'admin'): string {

@@ -21,6 +21,43 @@ body {
 .maplibregl-map { font: inherit; }
 .maplibregl-canvas:focus { outline: none; }
 
+/* Leaflet pins (divIcon) */
+.leaflet-container { font: inherit; background: #e2e8f0; }
+.mg-pin-wrap { background: transparent !important; border: none !important; }
+.mg-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-38px);
+  pointer-events: auto;
+}
+.mg-pin-badge {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(0,0,0,.35);
+  border: 2px solid #fff;
+  background: var(--pin);
+}
+.mg-pin-label {
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(15,23,42,.85);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+.mg-pin-label:empty { display: none; }
+
 /* Smooth SSE-driven value transitions */
 .fade-in { animation: fadeIn .35s ease forwards; }
 @keyframes fadeIn {

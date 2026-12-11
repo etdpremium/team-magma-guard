@@ -15,9 +15,12 @@ import { resolveRoot } from '../node-paths.js';
 
 export class Poller {
   private source: LiveMagmaSource | ReplayMagmaSource;
+  private fallback: ReplayMagmaSource | null = null;
   private engine: StateEngine;
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  /** False sampai siklus live pertama benar-benar berhasil. */
+  liveOk = false;
 
   constructor(
     private readonly cfg: AppConfig,
@@ -25,13 +28,19 @@ export class Poller {
     private readonly dispatcher: Dispatcher,
   ) {
     this.engine = new StateEngine(repo);
-    this.source =
-      cfg.dataSource === 'live'
-        ? new LiveMagmaSource(cfg.magmaAppId, cfg.magmaSecretKey, repo.db)
-        : new ReplayMagmaSource(
-            repo.db,
-            resolveRoot(cfg.snapshotDir.replace(/snapshots$/, 'magma-replay')),
-          );
+    if (cfg.dataSource === 'live') {
+      this.source = new LiveMagmaSource(cfg.magmaAppId, cfg.magmaSecretKey, repo.db);
+      // Cadangan: bila kredensial kedaluwarsa/WAF memblok, jatuh ke snapshot tercatat.
+      this.fallback = new ReplayMagmaSource(
+        repo.db,
+        resolveRoot(cfg.snapshotDir.replace(/snapshots$/, 'magma-replay')),
+      );
+    } else {
+      this.source = new ReplayMagmaSource(
+        repo.db,
+        resolveRoot(cfg.snapshotDir.replace(/snapshots$/, 'magma-replay')),
+      );
+    }
   }
 
   /** Start the interval loop (Node runtime). */
@@ -42,6 +51,11 @@ export class Poller {
     this.timer = setInterval(() => this.tick(), intervalMs);
   }
 
+  /** Status sumber data untuk transparansi UI (Ketentuan Teknis §8). */
+  sourceStatus(): { live: boolean; lastFetchedAt: string | null } {
+    return { live: this.cfg.dataSource === 'live' && this.liveOk, lastFetchedAt: this.lastBundleAt };
+  }
+  private lastBundleAt: string | null = null;
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -62,7 +76,21 @@ export class Poller {
   /** One full poll cycle. Callable from Cron Trigger on Workers. */
   async pollOnce(): Promise<void> {
     // Refresh the volcano roster from the status payload (keeps it in sync).
-    const bundle: MagmaBundle = await this.source.fetch();
+    let bundle: MagmaBundle;
+    try {
+      bundle = await this.source.fetch();
+      this.liveOk = this.cfg.dataSource === 'live';
+    } catch (err) {
+      if (this.fallback) {
+        console.error('[poller] live gagal, jatuh ke snapshot tercatat:', err instanceof Error ? err.message : err);
+        bundle = await this.fallback.fetch();
+        this.liveOk = false;
+      } else {
+        throw err;
+      }
+    }
+    bundle.live = this.cfg.dataSource === 'live' && this.liveOk;
+    this.lastBundleAt = bundle.fetchedAt;
     this.syncVolcanoTable(bundle);
 
     for (const volcano of this.repo.watchedVolcanoes()) {

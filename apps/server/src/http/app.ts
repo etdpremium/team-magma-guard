@@ -106,7 +106,12 @@ export function buildApp(ctx: AppContext): Hono {
         danger: st?.danger_json ? JSON.parse(st.danger_json) : null,
       };
     });
-    return c.json({ resident, volcanoes: view, checklist: resident ? repo.checklist(resident.id) : [] });
+    return c.json({
+      resident,
+      volcanoes: view,
+      checklist: resident ? repo.checklist(resident.id) : [],
+      dataSource: poller.sourceStatus(),
+    });
   });
 
   app.post('/api/pantau/checklist', async (c) => {
@@ -183,6 +188,7 @@ export function buildApp(ctx: AppContext): Hono {
         pantau: SseBus.subscriberCount('engine'),
         admin: SseBus.subscriberCount('admin'),
       },
+      dataSource: poller.sourceStatus(),
     });
   });
 

@@ -33,6 +33,8 @@ export interface MagmaBundle {
   vona: MagmaVonaResponse | null;
   vars: Record<string, MagmaVarResponse>; // by volcano code
   fetchedAt: string;
+  /** true bila bundle ini langsung dari panggilan API live (bukan snapshot). */
+  live?: boolean;
 }
 
 /** SHA-256 of the raw payload, for tamper-evident provenance. */
@@ -166,8 +168,18 @@ export class ReplayMagmaSource {
       ven: ven ?? null,
       vona: vona ?? null,
       vars,
-      fetchedAt: new Date().toISOString(),
+      // Waktu MAGMA benar-benar diambil (snapshot tercatat), bukan saat replay disajikan.
+      fetchedAt: this.latestSnapshotTime() ?? new Date().toISOString(),
+      live: false,
     };
+  }
+
+  /** Waktu pengambilan MAGMA tercatat paling akhir, untuk transparansi cache (§8.5). */
+  private latestSnapshotTime(): string | null {
+    const row = this.db.get<{ fetched_at: string }>(
+      `SELECT fetched_at FROM magma_snapshot ORDER BY fetched_at DESC LIMIT 1`,
+    );
+    return row?.fetched_at ?? null;
   }
 
   /** Read a recorded JSON file from the bundled replay dataset. */

@@ -64,10 +64,16 @@ export default function Pantau() {
     <div className="min-h-full bg-slate-50">
       <div className="mx-auto max-w-3xl p-5 pt-8">
         <div className="flex items-center justify-between mb-6">
-          <Link to="/" className="inline-flex items-center gap-1.5 text-slate-500 text-sm hover:text-slate-700">
-            <Icon name="arrow-right" size={16} className="rotate-180" />
-            Beranda
-          </Link>
+          <button
+            onClick={() => {
+              sessionStorage.removeItem('mg-token');
+              window.location.href = '/';
+            }}
+            className="inline-flex items-center gap-1.5 text-slate-500 text-sm hover:text-slate-700"
+          >
+            <Icon name="logout" size={16} />
+            Keluar
+          </button>
           {updated && (
             <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
               <Icon name="clock" size={14} />
@@ -114,8 +120,30 @@ export default function Pantau() {
           <VolcanoCard key={v.code} v={v} resident={data.resident} checklist={data.checklist} token={token} />
         ))}
 
-        <div className="mt-8 text-xs text-slate-400 leading-relaxed">
-          Sumber: MAGMA API resmi · Indikator Eskalasi bersifat himbauan dini, bukan prediksi erupsi.
+        <div className="mt-8 text-xs text-slate-500 leading-relaxed space-y-1.5">
+          <div>
+            Sumber data: <strong>MAGMA Indonesia, PVMBG</strong>
+            {data.dataSource && (
+              <>
+                {' '}·{' '}
+                <span className={data.dataSource.live ? 'text-emerald-600 font-medium' : 'text-amber-600 font-medium'}>
+                  {data.dataSource.live ? 'live API' : 'snapshot tercatat'}
+                </span>
+                {data.dataSource.lastFetchedAt && (
+                  <span className="text-slate-400">
+                    {' '}· data {new Date(data.dataSource.lastFetchedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })} WIB
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+          <div className="text-slate-400">
+            Status &amp; tingkat aktivitas ditampilkan apa adanya sesuai sumber resmi MAGMA. Indikator Eskalasi
+            adalah indeks rule-based dari data resmi — bersifat himbauan dini, <strong>bukan prediksi erupsi</strong>.
+          </div>
+          <div className="text-slate-400">
+            Aplikasi ini bukan kanal peringatan resmi PVMBG. Keputusan evakuasi mengikuti otoritas setempat.
+          </div>
         </div>
       </div>
     </div>

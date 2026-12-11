@@ -102,13 +102,21 @@ export class MagmaClient {
   private token: string | null = null;
   private tokenExpiresAt = 0;
   private lastRequestAt = 0;
-  /** Minimum spacing between upstream calls, to stay friends with the WAF. */
-  private readonly minIntervalMs = 2500;
+  private lastLoginAt = 0;
+  private lastLoginFailed = false;
+  /** Minimum spacing between upstream calls (Ketentuan Teknis §3.3: interval >= 3 detik). */
+  private readonly minIntervalMs = 3200;
 
   constructor(private readonly cfg: Pick<AppConfig, 'magmaAppId' | 'magmaSecretKey'>) {}
 
   /** Login and cache the Bearer token until its stated expiry. */
   async login(): Promise<string> {
+    // Hormati batas MAGMA: jangan merangkai percobaan login (aturan: 1 login/jam).
+    const sinceLast = Date.now() - this.lastLoginAt;
+    if (this.lastLoginFailed && sinceLast < 60_000) {
+      throw new Error(`MAGMA login diblok (cooldown ${Math.ceil((60_000 - sinceLast) / 1000)}s)`);
+    }
+    this.lastLoginAt = Date.now();
     const url = `${BASE}/login/stakeholder?app_id=${encodeURIComponent(
       this.cfg.magmaAppId,
     )}&secret_key=${encodeURIComponent(this.cfg.magmaSecretKey)}`;
@@ -116,7 +124,11 @@ export class MagmaClient {
       method: 'POST',
       auth: false,
     });
-    if (!res.token) throw new Error('MAGMA login: no token in response');
+    if (!res.token) {
+      this.lastLoginFailed = true;
+      throw new Error('MAGMA login: no token in response');
+    }
+    this.lastLoginFailed = false;
     this.token = res.token;
     this.tokenExpiresAt = res.expired_at ? Date.parse(res.expired_at) : Date.now() + 2 * 3600_000;
     return this.token;
@@ -151,6 +163,8 @@ export class MagmaClient {
       try {
         const res = await fetch(url, { method: opts.method ?? 'GET', headers, signal: AbortSignal.timeout(30_000) });
         if (res.status === 401 || res.status === 403) {
+          // Login sendiri yang ditolak (WAF/kredensial) → gagal cepat, jangan re-login rekursif.
+          if (opts.auth === false) throw new Error(`MAGMA HTTP ${res.status} (permintaan ditolak)`);
           this.token = null; // force re-login then retry
           if (attempt === 0) {
             await this.login();

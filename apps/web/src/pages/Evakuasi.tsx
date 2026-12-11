@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import Map, { Marker, Source, Layer, NavigationControl } from 'react-map-gl/maplibre';
-import type { Feature, Polygon, LineString } from 'geojson';
 import { apiGet, type EvakuasiData } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
-import { OSM_LIGHT_STYLE, MAP_COLORS } from '../lib/mapStyle.js';
+import { MAP_COLORS } from '../lib/mapStyle.js';
+import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
 import Icon from '../components/Icon.js';
 
 export default function Evakuasi() {
@@ -40,20 +39,21 @@ export default function Evakuasi() {
   const dangerRing = circlePolygon({ lng: vLng, lat: vLat }, 5, 48);
   const ashWedge = wedgePolygon({ lng: vLng, lat: vLat }, windBearing, 30, 11, 32);
 
-  const ringFeature = (ring: [number, number][]): Feature<Polygon> => ({
-    type: 'Feature',
-    geometry: { type: 'Polygon', coordinates: [ring] },
-    properties: {},
-  });
-  const lineFeature = (coords: [number, number][]): Feature<LineString> => ({
-    type: 'Feature',
-    geometry: { type: 'LineString', coordinates: coords },
-    properties: {},
-  });
-
-  const bounds: [[number, number], [number, number]] = [
-    [Math.min(vLng, route.tea.lng, resident.lng) - 0.06, Math.min(vLat, route.tea.lat, resident.lat) - 0.06],
-    [Math.max(vLng, route.tea.lng, resident.lng) + 0.06, Math.max(vLat, route.tea.lat, resident.lat) + 0.06],
+  const markers: MapMarker[] = [
+    { id: 'kawah', lng: vLng, lat: vLat, color: MAP_COLORS.danger, label: volcano.name, icon: '▲' },
+    { id: 'rumah', lng: resident.lng, lat: resident.lat, color: MAP_COLORS.resident, label: 'Rumah Anda', icon: '●' },
+    { id: 'tea', lng: route.tea.lng, lat: route.tea.lat, color: MAP_COLORS.tea, label: route.tea.name, icon: '✓' },
+  ];
+  const polys: MapPoly[] = [
+    { id: 'ash', kind: 'polygon', coords: ashWedge, color: MAP_COLORS.ash, fillOpacity: 0.35, weight: 1 },
+    { id: 'danger', kind: 'polygon', coords: dangerRing, color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 },
+    { id: 'route', kind: 'line', coords: route.geometry, color: MAP_COLORS.routeSafe, weight: 6 },
+  ];
+  const legend: LegendItem[] = [
+    { color: MAP_COLORS.danger, label: 'Radius bahaya 5 km' },
+    { color: MAP_COLORS.ash, label: 'Sektor hujan abu', shape: 'square' },
+    { color: MAP_COLORS.routeSafe, label: 'Rute Anda', shape: 'line' },
+    { color: MAP_COLORS.tea, label: 'Titik kumpul (TEA)' },
   ];
 
   return (
@@ -68,7 +68,7 @@ export default function Evakuasi() {
             <h1 className="text-2xl font-bold text-slate-900">{volcano.name}</h1>
           </div>
           <Link
-            to="/pantau"
+            to={`/pantau${token ? `?t=${token}` : ''}`}
             className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700"
           >
             <Icon name="arrow-right" size={15} className="rotate-180" />
@@ -117,43 +117,14 @@ export default function Evakuasi() {
         )}
 
         <div className="rounded-2xl overflow-hidden shadow-xl bg-white border border-slate-200">
-          <Map
-            initialViewState={{ bounds }}
-            mapStyle={OSM_LIGHT_STYLE as never}
-            style={{ width: '100%', height: '60vh' }}
-            attributionControl={{ compact: true }}
-          >
-            <NavigationControl position="top-right" />
-
-            <Source type="geojson" data={ringFeature(ashWedge)}>
-              <Layer {...ashFill} />
-            </Source>
-            <Source type="geojson" data={ringFeature(dangerRing)}>
-              <Layer {...dangerFill} />
-            </Source>
-
-            <Source type="geojson" data={lineFeature(route.geometry)}>
-              <Layer {...routeLine} />
-            </Source>
-
-            <Marker longitude={vLng} latitude={vLat} anchor="bottom">
-              <PinMarker color={MAP_COLORS.danger} icon="volcano" label="Kawah" />
-            </Marker>
-            <Marker longitude={resident.lng} latitude={resident.lat} anchor="bottom">
-              <PinMarker color={MAP_COLORS.resident} icon="pin" label="Rumah Anda" />
-            </Marker>
-            <Marker longitude={route.tea.lng} latitude={route.tea.lat} anchor="bottom">
-              <PinMarker color={MAP_COLORS.tea} icon="shield" label="Titik Kumpul" />
-            </Marker>
-          </Map>
-        </div>
-
-        {/* Legend */}
-        <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-600">
-          <LegendDot color={MAP_COLORS.danger} label="Radius bahaya 5 km" />
-          <LegendDot color={MAP_COLORS.ash} label="Sektor hujan abu" filled />
-          <LegendDot color={MAP_COLORS.routeSafe} label="Rute Anda" line />
-          <LegendDot color={MAP_COLORS.tea} label="Titik kumpul (TEA)" />
+          <LeafletMap
+            markers={markers}
+            polys={polys}
+            legend={legend}
+            fitToContent
+            scrollZoom
+            height="60vh"
+          />
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mt-4">
@@ -217,67 +188,22 @@ export default function Evakuasi() {
             )}
           </div>
         </div>
+
+        <div className="mt-5 text-xs text-slate-400 leading-relaxed space-y-1.5">
+          <div>
+            Radius bahaya &amp; sektor hujan abu dihitung dari data resmi <strong>MAGMA Indonesia, PVMBG</strong>
+            {data.wind && <> (deskripsi klimatologi VAR)</>}.
+          </div>
+          <div>
+            Rute dihitung ulang setiap saat dari kondisi terkini. Tetap ikuti instruksi petugas setempat —
+            aplikasi ini bukan kanal peringatan resmi PVMBG.
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-function PinMarker({
-  color,
-  icon,
-  label,
-}: {
-  color: string;
-  icon: React.ComponentProps<typeof Icon>['name'];
-  label: string;
-}) {
-  return (
-    <div className="relative flex flex-col items-center">
-      <div
-        className="grid place-items-center w-9 h-9 rounded-full text-white shadow-lg ring-2 ring-white"
-        style={{ backgroundColor: color }}
-      >
-        <Icon name={icon} size={18} />
-      </div>
-      <div
-        className="w-2.5 h-2.5 rotate-45 -mt-1.5 shadow"
-        style={{ backgroundColor: color }}
-        aria-hidden="true"
-      />
-      <span className="sr-only">{label}</span>
-    </div>
-  );
-}
-
-function LegendDot({
-  color,
-  label,
-  filled,
-  line,
-}: {
-  color: string;
-  label: string;
-  filled?: boolean;
-  line?: boolean;
-}) {
-  if (line) {
-    return (
-      <span className="inline-flex items-center gap-1.5">
-        <span className="w-5 h-1 rounded-full" style={{ backgroundColor: color }} />
-        {label}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className={`w-3 h-3 rounded-sm border ${filled ? '' : 'bg-white'}`}
-        style={{ borderColor: color, backgroundColor: filled ? color : undefined }}
-      />
-      {label}
-    </span>
-  );
-}
 
 function Missing({ message = 'Token tidak ditemukan' }: { message?: string }) {
   return (
@@ -291,8 +217,8 @@ function Missing({ message = 'Token tidak ditemukan' }: { message?: string }) {
           Tautan evakuasi bersifat personal. Pastikan Anda membuka tautan dari pesan WhatsApp.
         </div>
         <Link
-          to="/daftar"
-          className="inline-flex items-center gap-2 text-magma-600 font-medium hover:underline"
+          to="/"
+          className="inline-flex items-center gap-2 text-orange-600 font-medium hover:underline"
         >
           Daftar terlebih dahulu
           <Icon name="arrow-right" size={16} />
@@ -310,31 +236,4 @@ function compass(bearing: number): string {
 function statusLabel(s: string): string {
   return s === 'ready' ? 'siap' : s === 'enroute' ? 'berangkat' : 'sampai';
 }
-type AnyLayer = React.ComponentProps<typeof Layer>;
 
-const dangerFill: AnyLayer = {
-  id: 'danger-fill',
-  type: 'fill',
-  paint: {
-    'fill-color': '#dc2626',
-    'fill-opacity': 0.12,
-  },
-};
-const ashFill: AnyLayer = {
-  id: 'ash-fill',
-  type: 'fill',
-  paint: {
-    'fill-color': '#64748b',
-    'fill-opacity': 0.35,
-  },
-};
-const routeLine: AnyLayer = {
-  id: 'route-line',
-  type: 'line',
-  paint: {
-    'line-color': '#ea580c',
-    'line-width': 5,
-    'line-opacity': 0.9,
-  },
-  layout: { 'line-cap': 'round', 'line-join': 'round' },
-};
