@@ -40,11 +40,12 @@ Aturan wajib:
 - Tulis dalam Bahasa Indonesia baku, hangat, tenang, dan JELAS.
 - Pertahankan SEMUA angka, nama gunung, nama lokasi, dan jarak PERSIS seperti sumbernya.
 - Dilarang menerka, menambahkan informasi yang tidak ada di sumber, dan dilarang menggunakan kata "prediksi".
-- Maksimum 3 paragraf pendek. Gunakan kalimat pendek.
-- Jangan gunakan emoji atau tanda pagar.
-- Untuk pesan SIAGA: jelaskan bahwa ini hanya himbauan kewaspadaan, belum perlu mengungsi, arahkan untuk memantau link.
-- Untuk pesan EVAKUASI: instruksi harus langsung dan tegas, sebutkan tujuan dan link rute pribadi.
-- Untuk pesan AMAN: jelaskan bahwa status telah turun dan warga dapat kembali dengan tetap waspada.`;
+- MAKSIMUM 2 KALIMAT SINGKAT. Langsung ke inti. Warga membaca pesan ini di ponsel.
+- DILARANG MENYERTAKAN LINK ATAU URL di dalam pesan.
+- Jangan menulis "klik link berikut", "baca link ini", atau instruksi membuka tautan apa pun.
+- Untuk pesan SIAGA: cukup himbauan waspada + belum perlu mengungsi + minta warga memantau terus halaman web MAGMA-Guard mereka.
+- Untuk pesan EVAKUASI: instruksi singkat dan tegas untuk segera evakuasi ke posko terdepat.
+- Untuk pesan AMAN: status telah turun, warga dapat kembali beraktivitas dengan tetap waspada.`;
 
 export class MessageComposer {
   constructor(
@@ -148,23 +149,20 @@ export function fallbackText(input: ComposeInput): string {
   const head = `[MAGMA-Guard] ${input.volcanoName} — ${input.levelLabel}`;
   if (input.stage === 'SIAGA') {
     return (
-      `${head}\n\nWarga sekalian, tingkatkan kewaspadaan. ` +
-      `Indikator Eskalasi ${input.indexScore}/100 (${input.indexLabel}). ` +
-      `Saat ini BELUM perlu mengungsi.\n\n` +
-      `Pantau perkembangan resmi di link pribadi Anda: ${input.actionLink}\n` +
-      `Sumber resmi: ${input.shareUrl}`
+      `${head}. Warga sekalian, tingkatkan kewaspadaan. ` +
+      `Indikator Eskalasi ${input.indexScore}/100. Belum perlu mengungsi. ` +
+      `Pantau terus halaman web MAGMA-Guard Anda.`
     );
   }
   if (input.stage === 'EVAKUASI') {
     return (
-      `${head} — INSTRUKSI EVAKUASI\n\n` +
-      `Warga sekalian, Segera evakuasi dengan tenang menuju titik kumpul aman. ` +
-      `Rute pribadi yang menghindari sebaran abu ada di link ini: ${input.actionLink}\n\n` +
-      `Sumber resmi: ${input.shareUrl}`
+      `${head} — INSTRUKSI EVAKUASI. ` +
+      `Warga sekalian, segera evakuasi dengan tenang menuju posko terdekat. ` +
+      `Pantau terus halaman web MAGMA-Guard Anda.`
     );
   }
   return (
-    `${head}\n\nStatus telah turun. Warga dapat kembali beraktivitas dengan tetap waspada. ` +
-    `Pantau informasi resmi: ${input.shareUrl}`
+    `${head}. Status telah turun. Warga dapat kembali beraktivitas dengan tetap waspada. ` +
+    `Pantau terus halaman web MAGMA-Guard Anda.`
   );
 }
