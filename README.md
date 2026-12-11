@@ -1,106 +1,232 @@
 # 🌋 MAGMA-Guard
 
-> Sistem peringatan dini & evakuasi gunung api berbasis WhatsApp — **tanpa aplikasi tambahan**.
-> Tim **Swara Bumi** · MAGMA API HACK 2026 · Badan Geologi / PVMBG
-
-MAGMA-Guard mengonsumsi **100% data resmi MAGMA API** (level aktivitas, VEN, VONA, VAR),
-mengubahnya menjadi peringatan WhatsApp yang dapat dipahami warga, dan — saat erupsi
-terverifikasi — memberi setiap warga **rute evakuasi pribadi yang menghindari sebaran abu**.
+> **Sistem peringatan dini & evakuasi gunung api berbasis WhatsApp — tanpa aplikasi tambahan.**
+> Tim **Swara Bumi** · MAGMA API HACK 2026 · PVMBG — Badan Geologi, Kementerian ESDM
 
 ---
 
-## ✨ Fitur Utama
+## 1. Nama & Deskripsi Aplikasi
+
+**MAGMA-Guard** adalah sistem peringatan dini dan evakuasi gunung api yang mengonsumsi
+**MAGMA API resmi** (level aktivitas, VEN, VONA, VAR) dan menyampaikannya kepada
+warga terdampak melalui saluran yang sudah mereka miliki: **WhatsApp**, ditambah satu
+tautan web personal untuk peta dan rute evakuasi.
+
+Aplikasi ini dibangun untuk **orang yang terdampak**, bukan untuk ahli vulkanologi:
+pendaftaran hanya butuh nomor WhatsApp dan lokasi rumah, pesan ditulis dalam Bahasa
+Indonesia yang sederhana (disusun ulang oleh LLM dari data resmi), tersedia voice note
+bahasa daerah untuk lansia, dan rute evakuasi dihitung secara personal menghindari
+sektor hujan abu sesuai arah angin terkini.
+
+## 2. Permasalahan yang Ingin Diselesaikan
+
+1. **Kanalisasi informasi resmi ke warga.** Data MAGMA/PVMBG bersifat teknis (VEN,
+   VONA, VAR) dan tersebar di beberapa endpoint. Warga sekitar gunung api — terutama
+   lansia — tidak membaca laporan letusan; mereka butuh pesan singkat yang dapat
+   ditindaklanjuti di ponsel mereka.
+2. **Aplikasi tambahan tidak diadopsi.** Solusi kesiapsiagaan yang wajib dipasang
+   pemiliknya gagal di kelompok paling rentan. WhatsApp sudah ada di hampir semua
+   ponsel.
+3. **Evakuasi tidak mempertimbangkan sektor abu.** Rute terpendek bisa jadi justru
+   memotong arah hujan abu. MAGMA-Guard menghitung rute yang menghindari sektor
+   tersebut dan menjelaskan bila suatu TEA (Titik Evakuasi Akhir) tidak aman.
+4. **Komunikasi satu arah.** Warga tidak tahu apakah tetangganya sudah berangkat.
+   Aplikasi ini memberi pelaporan status tiga tombol (siap / berangkat / sampai) yang
+   langsung terlihat di Command Center BPBD.
+
+# 3. Fitur Utama & Cara Kerja
 
 | Fitur | Penjelasan |
 |---|---|
-| **📲 Zero-App** | Warga cukup mendaftar sekali (nomor WA + lokasi). Semua interaksi berjalan lewat WhatsApp + tautan web. |
-| **📊 Indikator Eskalasi** | Indeks transparan (0–100) dari 5 faktor data resmi. **Bukan prediksi erupsi** — hanya memajukan tahap SIAGA. |
-| **🗣️ Voice Note Bahasa Daerah** | ElevenLabs v4: Jawa (`jv`), Sunda (`su`), Indonesia (`id`) — untuk lansia. |
-| **🧭 Wind-Aware Routing** | Rute personal memilih TEA di luar sektor hujan abu; rute yang >15% memotong sektor **ditolak** dengan alasan terlihat. |
-| **🔁 Replay + Simulator** | Demo tetap berjalan tanpa API aktif. Data nyata terekam sebagai snapshot (provenance). |
-| **📡 SSE Real-time** | `/pantau` & `/admin` memperbarui otomatis saat engine memproses. |
+| **📲 Zero-App** | Warga mendaftar sekali (nomor WA + lokasi rumah). Semua interaksi: WhatsApp + satu tautan web personal. |
+| **📊 Indikator Eskalasi** | Indeks transparan 0–100 dari 5 faktor data resmi MAGMA. **Bukan prediksi erupsi** — hanya himbauan dini (tahap SIAGA), tidak pernah memicu EVAKUASI. |
+| **🗣️ Voice Note Bahasa Daerah** | ElevenLabs `eleven_v4`: Jawa, Sunda, Indonesia — untuk lansia. |
+| **🧭 Wind-Aware Routing** | Rute personal ke TEA di luar sektor hujan abu; rute yang >15% memotong sektor **ditolak** beserta alasannya. |
+| **🗺️ Peta Situasi** | Peta raster OpenStreetMap (Leaflet — tanpa WebGL) dengan radius bahaya dan sektor abu untuk Command Center. |
+| **🔁 Mode Live + Cadangan** | `DATA_SOURCE=live` memanggil MAGMA API langsung; bila kredensial kedaluwarsa atau diblokir, jatuh otomatis ke snapshot tercatat (dengan transparansi waktu di UI). |
+| **📡 Real-time (SSE)** | Halaman warga dan Command Center memperbarui otomatis tanpa reload. |
+| **🎛️ Simulator Otoritas** | Command Center dapat mensimulasikan kenaikan level, erupsi, perubahan arah angin, dan de-eskalasi untuk latihan BPBD. |
 
-## 🏗️ Arsitektur
+### Alur end-to-end
 
 ```
-MAGMA API ──► Poller (60s) ──► State Engine (FSM: NORMAL→SIAGA→EVAKUASI)
-                                       │
-                    ┌──────────────────┼──────────────────┐
-                    ▼                  ▼                  ▼
-            Indikator Skor      Event Idempotent    WA Cloud API
-            (explainable)       (R1..R7)            (text + voice)
-                                        │
-                                        ▼
-                          /evakuasi/<token>  ←→  OSRM routing engine
-                          peta MapLibre + OSM  ←  sektor abu (wind-aware)
+MAGMA API ──► Poller (60s, throttle ≥3.2s/permintaan) ──► State Engine (R1–R7)
+        │                                                        │
+        │                                                        ├─► Indikator Eskalasi (explainable)
+        │                                                        ├─► Notifikasi WA (teks Groq → voice ElevenLabs)
+        │                                                        └─► SSE → /pantau & /admin
+        ▼
+Snapshot tercatat (provenance SHA-256) ──► cadangan bila live gagal
+                                                    │
+Warga ──► /evakuasi/<token> ──► OSRM routing ──► rute menghindari sektor abu
 ```
 
-**State machine** (R1–R7):
+**State machine rule-based (R1–R7):**
 - **R1 Idempotency** — setiap pemicu membawa `external_id`, diproses sekali.
-- **R2 Cooldown** — tidak menembak ulang stage yang sama dalam 30 menit.
+- **R2 Cooldown** — tidak menembak ulang tahap yang sama dalam 30 menit.
 - **R3 Resmi menang** — level VEN/VONA resmi selalu mengungguli indeks.
-- **R4 Indeks dini** — indeks hanya bisa naikkan ke SIAGA, **tidak pernah** EVAKUASI.
-- **R5 Bukan prediksi** — wording selalu mencerminkan data observasi resmi.
-- **R6 De-eskalasi** — status turun → warga dapat pesan "aman".
+- **R4 Indeks dini** — indeks hanya bisa mengangkat ke SIAGA, **tidak pernah** EVAKUASI.
+- **R5 Bukan prediksi** — penyusunan teks selalu mencerminkan data observasi resmi.
+- **R6 De-eskalasi** — status turun → warga mendapat pesan "aman".
 - **R7 Urutan** — teks lebih dulu, voice note kedua.
 
-## 🛠️ Tech Stack
+## 4. Pemanfaatan API MAGMA
 
-- **Full-stack TypeScript**: Hono (API) + React 19 (PWA) + Vite
-- **Database**: SQLite (Node) — portabel, satu file
-- **Peta**: MapLibre GL + OpenStreetMap (diizinkan panitia)
-- **Routing jalan**: OSRM
-- **LLM**: Groq (`openai/gpt-oss-120b`) — composer teks Bahasa Indonesia
+Sumber data utama seluruh sistem. Semua permintaan dilakukan **dari sisi server**
+(Ketentuan Teknis §2.5), menyimpan kredensial di environment variable, dan
+menghormati batas penggunaan (§3):
+
+| Endpoint | Fungsi dalam aplikasi |
+|---|---|
+| `POST /login/stakeholder` | Autentikasi (token di-cache sampai kedaluwarsa; maks. 1 login/jam) |
+| `GET /v2/volcano/list/status` | Roster level aktivitas → sinkronisasi level gunung terpantau |
+| `GET /v2/volcano/list/status-date` | Tanggal level ditetapkan → “level sejak” di UI |
+| `GET /volcano/ven/latest` | Volcano Event Notice terbaru → pemicu VEN (R1) |
+| `GET /volcano/vona/latest` | VONA colour code → faktor indeks + himbauan penerbangan |
+| `GET /volcano/var/{code}` | Laporan mingguan → tren gempa letusan, arah angin, deskripsi visual, radius rekomendasi |
+
+**Provenance**: setiap payload yang berhasil **direkam utuh** ke tabel
+`magma_snapshot` bersama SHA-256-nya. Mode replay hanya memutar ulang rekaman ini —
+jadi setiap angka di demo dapat ditelusuri ke panggilan MAGMA nyata. Pengaturan
+`MAGMA_POLL_INTERVAL_SEC` minimum 60 detik dan throttle internal ≥3,2 detik antar
+permintaan, sesuai §3.3 (tidak ada polling <3 detik).
+
+## 5. Teknologi yang Digunakan
+
+- **Runtime**: Node.js 22 (monolit, satu proses)
+- **Bahasa**: TypeScript penuh (strict)
+- **API**: Hono 4 + `@hono/node-server` 2
+- **Web**: React 19 + React Router 7 + Vite 6
+- **Peta**: Leaflet 1.9 dengan tile OpenStreetMap (tidak butuh WebGL — berjalan di mesin renderer software)
+- **Routing jalan**: OSRM (instansi publik `router.project-osrm.org`)
+- **Database**: SQLite (`node:sqlite`), satu file portabel
+- **Validasi**: Zod 4 (semua masukan pengguna divalidasi)
+- **LLM**: Groq (`openai/gpt-oss-120b`) — menyederhanakan teks resmi ke Bahasa Indonesia warga
 - **TTS**: ElevenLabs `eleven_v4` — bahasa daerah
-- **WhatsApp**: Meta Cloud API (hanya kirim, tanpa webhook)
+- **Notifikasi**: WhatsApp Cloud API (hanya kirim)
+- **Deploy**: Cloudflare Tunnel (`cloudflared`, open source, Apache-2.0) — HTTPS otomatis
 
-## 🚀 Menjalankan
+## 6. Petunjuk Instalasi & Penggunaan
 
 ```bash
-cp .env.example .env          # isi kredensial
+git clone <repo> magma-guard && cd magma-guard
+cp .env.example .env          # isi MAGMA_APP_ID/SECRET_KEY (wajib) + opsional
 npm install
-npm run db:migrate            # buat schema
-npm run seed                  # data demo (3 gunung, 8 TEA, 11 warga)
-npm run dev                   # server :3000 + web :5173
+npm run db:migrate            # buat schema SQLite
+npm run seed                  # data demo: gunung, TEA, warga terdaftar
+npm run dev                   # pengembangan: server :3000 + web :5173
+# — atau produksi —
+npm run build && DATA_SOURCE=live npm start
 ```
 
-Backend siap produksi: `npm run build && npm start`.
+Buka `http://localhost:3000`:
 
-### Mode Data
+- **`/`** — pendaftaran & login warga (nomor WhatsApp)
+- **`/pantau?t=<token>`** — status real-time + Indikator Eskalasi + checklist kesiapan
+- **`/evakuasi/<token>`** — peta & rute evakuasi personal (wind-aware)
+- **`/admin`** — Command Center BPBD (password: `ADMIN_PASSWORD` di `.env`)
 
-| `DATA_SOURCE` | Perilaku |
-|---|---|
-| `live` | Polling MAGMA API asli setiap 60 detik + rekam snapshot |
-| `replay` | Memutar snapshot terekam / dataset seed — tanpa网络 |
+**Login demo**: nomor WhatsApp `6281234567001` (Pak Bambang, terpantau Semeru).
+**Admin demo**: `/admin` dengan password `magma-admin-2026`.
 
-### Link Demo
+### Batas operasional yang diterapkan
 
-- `/` — beranda
-- `/daftar` — pendaftaran warga
-- `/pantau` — status real-time + indeks + checklist
-- `/evakuasi/demo01token` — rute evakuasi personal (wind-aware)
-- `/admin` — command center + simulator (password: `ADMIN_PASSWORD`)
+- Polling MAGMA minimum 60 detik; jeda minimum 3,2 detik antar permintaan.
+- Kredensial & token hanya di server, tidak pernah dikirim ke klien.
+- `DATA_SOURCE=live` → bila MAGMA gagal (kredensial kedaluwarsa/WAF), aplikasi
+  **secara otomatis** beralih ke snapshot tercatat; UI menampilkan badge
+  **SNAPSHOT** dan waktu pengambilan data (Ketentuan Teknis §8.6).
 
-## 📁 Struktur
+## 7. Komponen & Dependensi Perangkat Lunak
+
+Seluruh komponen perangkat lunak yang menjadi bagian aplikasi berlisensi open source
+permissive. Lihat `docs/npm-audit.txt` / `docs/npm-audit.json` untuk hasil pemindaian
+kerentanan dependensi (saat pengumpulan: **0 kerentanan**).
+
+| Komponen | Versi | Sumber | Lisensi |
+|---|---|---|---|
+| hono | ^4.13.24 | github.com/honojs/hono | MIT |
+| @hono/node-server | ^2.1.11 | github.com/honojs/node-server | MIT |
+| zod | ^4.6.7 | github.com/colinhacks/zod | MIT |
+| react / react-dom | ^19.3.1 | github.com/facebook/react | MIT |
+| react-router-dom | ^7.18.7 | github.com/remix-run/react-router | MIT |
+| leaflet | ^1.9.4 | github.com/Leaflet/Leaflet | BSD-2-Clause |
+| typescript | ^5.7.2 | github.com/microsoft/TypeScript | Apache-2.0 |
+| vite | ^6.0.7 | github.com/vitejs/vite | MIT |
+| tailwindcss | ^3.4.17 | github.com/tailwindlabs/tailwindcss | MIT |
+| @types/* | latest | github.com/DefinitelyTyped/DefinitelyTyped | MIT |
+
+**Dataset peta**: OpenStreetMap (ODbL, atribusi © OpenStreetMap contributors ditampilkan di peta).
+
+**Layanan runtime eksternal** (Ketentuan Teknis §10.5) — masing-masing memiliki
+alternatif open source yang dapat menggantikan tanpa mengubah kode aplikasi:
+
+| Layanan | Digunakan untuk | Alternatif open source |
+|---|---|---|
+| WhatsApp Cloud API (Meta) | Mengirim notifikasi | WAHA / Baileys (gateway WA self-hosted) atau gateway SMS/SMTP |
+| Groq API | Inferensi LLM penyederhana teks | `gpt-oss-120b` dijalankan lokal via Ollama/vLLM (bobot Apache-2.0) |
+| ElevenLabs TTS | Voice note bahasa daerah | Piper TTS / Coqui TTS (self-hosted) |
+| Cloudflare Tunnel | Egress HTTPS | cloudflared open source (Apache-2.0); atau WireGuard + nginx |
+| OSRM | Routing jalan | Server OSRM self-hosted (MIT) |
+| MAGMA API | Sumber data | — (sumber data resmi, bukan komponen) |
+
+## 8. Keamanan Hasil Karya (Ketentuan Teknis §7)
+
+- Tidak ada Secret Key, token, atau kata sandi di kode sumber maupun **riwayat
+  repositori**; berkas `.env.example` hanya berisi placeholder.
+- Demo daring diakses melalui **HTTPS** (Cloudflare Tunnel).
+- Seluruh masukan pengguna divalidasi dengan Zod (panjang, format nomor, rentang
+  koordinat); tidak ada fungsi unggah berkas.
+- Fungsi administrasi (Command Center, simulator) dilindungi password sesi.
+- Endpoint statis hanya menyajikan hasil build; kredensial MAGMA hanya dipakai
+  di sisi server.
+- Hasil pemindaian dependensi: `docs/npm-audit.txt` — **0 kerentanan**.
+
+## 9. Akurasi & Atribusi Informasi Kebencanaan (§8)
+
+Setiap tampilan informasi kebencanaan mencantumkan:
+1. Sumber: **“MAGMA Indonesia, PVMBG”**;
+2. waktu data diperbarui / diambil (badge **MAGMA LIVE** vs **SNAPSHOT** + timestamp);
+3. keterangan bahwa aplikasi ini **bukan kanal peringatan resmi PVMBG**;
+4. status & tingkat aktivitas ditampilkan **apa adanya** sesuai sumber resmi —
+   aplikasi tidak menafsirkan ulang, tidak meramalkan, dan tidak menyajikan ulang
+   status resmi (lihat disclaimer Indikator Eskalasi di bawah).
+
+**Disclaimer** (ditampilkan di `/pantau`, `/evakuasi`, dan `/admin`):
+*"Indikator Eskalasi adalah indeks rule-based dari data resmi — bersifat himbauan
+dini, bukan prediksi erupsi. Aplikasi ini bukan kanal peringatan resmi PVMBG."*
+
+## 10. Penggunaan Asisten Kecerdasan Artifisial (§9)
+
+Dalam pengembangan aplikasi ini, tim menggunakan asisten AI untuk:
+- **penulisan & peninjauan kode** (arsitektur, refactor, debugging);
+- **penyusunan dokumentasi** (README, komentar).
+
+Teks Bahasa Indonesia untuk notifikasi warga disusun ulang oleh **Groq
+(`openai/gpt-oss-120b`)** dari **data resmi MAGMA** — prompt memerintahkan model
+merangkum tanpa menambah informasi di luar sumber resmi (lihat
+`apps/server/src/notify/composer.ts`). Tim bertanggung jawab penuh atas seluruh
+kode hasil AI dan dapat menjelaskan setiap bagian saat presentasi.
+
+## 11. Struktur Proyek
 
 ```
-packages/shared/    # logika domain: geo math, indeks, zod schemas
-apps/server/        # Hono API + state engine + poller + providers
-apps/web/           # React PWA (pantau/evakuasi/admin/peta)
-data/magma-replay/  # snapshot MAGMA nyata (provenance demo)
+packages/shared/    # logika domain: geo math (haversine, wedge), indeks, zod schemas
+apps/server/        # Hono API + state engine (R1–R7) + poller MAGMA + providers
+apps/web/           # React PWA (auth, pantau, evakuasi, admin, peta Leaflet)
+data/magma-replay/  # snapshot MAGMA nyata 10–11 Des 2026 (provenance demo)
+docs/               # laporan npm audit
 ```
 
-## 📜 Sumber Data
+## 12. Keberlanjutan
 
-Semua data kebencanaan dari **MAGMA API resmi** Badan Geologi:
-`https://vsi.esdm.go.id/data/api/v2/volcano/{list/status,ven,vona,var}`.
-Data demo direkam dari MAGMA pada 10–11 Desember 2026
-(Semeru Level III, VEN 11 Des 01:28 WIB).
+- Arsitektur monolit portabel (satu proses Node + satu file SQLite) — dapat
+  dipindahkan ke VPS/edge mana pun, atau dipisah menjadi microservices.
+- Sumber data terdesentralisasi melalui `MagmaSource` interface: penambahan
+  endpoint gempa bumi/tsunami/gerakan tanah hanya menambah parser.
+- Bahasa natural notifikasi diparameterisasi (prompt template per bahasa daerah).
+- Open source penuh — PVMBG dapat mengembangkan lebih lanjut sesuai lisensi.
 
-## ⚠️ Disclaimer
-
-MAGMA-Guard **bukan sistem prediksi erupsi**. Indikator Eskalasi adalah
-sintesis transparan data observasi resmi yang hanya memicu himbauan
-kewaspadaan (SIAGA). Keputusan evakuasi selalu merujuk pada data resmi PVMBG.
+---
 
 © 2026 Tim Swara Bumi — MAGMA API HACK 2026
