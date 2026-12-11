@@ -24,6 +24,8 @@ export interface AppConfig {
   dataSource: 'live' | 'replay';
   dbPath: string;
   snapshotDir: string;
+  /** Layer WMS MAGMA publik (geohazard) yang dirender di peta, mis. pmbgi:krb_gunungapi_indonesia */
+  wmsLayers: string[];
   publicBaseUrl: string;
   adminPassword: string;
   sessionSecret: string;
@@ -69,6 +71,10 @@ export function loadConfig(env: EnvLike): AppConfig {
     dataSource: (str(env, 'DATA_SOURCE', 'live') as 'live' | 'replay'),
     dbPath: str(env, 'DB_PATH', './data/magma-guard.sqlite'),
     snapshotDir: str(env, 'SNAPSHOT_DIR', './data/snapshots'),
+    wmsLayers: str(env, 'MAGMA_WMS_LAYERS', 'pmbgi:krb_gunungapi_indonesia')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
     publicBaseUrl: str(env, 'PUBLIC_BASE_URL', 'http://localhost:3000'),
     adminPassword: str(env, 'ADMIN_PASSWORD', 'magma-admin-2026'),
     sessionSecret: str(env, 'SESSION_SECRET', 'dev-secret-change-me'),

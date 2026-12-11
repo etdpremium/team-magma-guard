@@ -43,6 +43,7 @@ interface LeafletMapProps {
   zoom?: number;
   height?: string;
   className?: string;
+  /** scroll-wheel zoom; default AKTIF. Wheel dilumpuhkan propagasinya ke halaman. */
   scrollZoom?: boolean;
 }
 
@@ -55,13 +56,15 @@ export default function LeafletMap({
   zoom = 8,
   height = '60vh',
   className = '',
-  scrollZoom = false,
+  scrollZoom = true,
 }: LeafletMapProps) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerLayer = useRef<L.LayerGroup | null>(null);
   const polyLayer = useRef<L.LayerGroup | null>(null);
   const inited = useRef(false);
+  /** tanda tangan geometri terakhir yang difit — cegah fit ulang yang mereset zoom pengguna */
+  const fittedSig = useRef<string>('');
 
   // init peta sekali
   useEffect(() => {
@@ -147,8 +150,11 @@ export default function LeafletMap({
           for (const [lng, lat] of p.coords as [number, number][]) latlngs.push([lat, lng]);
         }
       }
-      if (latlngs.length > 1) {
-        mapRef.current?.fitBounds(L.latLngBounds(latlngs), { padding: [48, 48], maxZoom: 13 });
+      // Hanya fit ulang bila tanda tangan geometri berubah — agar zoom pengguna terjaga.
+      const sig = latlngs.map((p) => (Array.isArray(p) ? p.join(',') : '')).join('|');
+      if (latlngs.length > 1 && sig !== fittedSig.current) {
+        fittedSig.current = sig;
+        mapRef.current?.fitBounds(L.latLngBounds(latlngs), { padding: [48, 48], maxZoom: 14 });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

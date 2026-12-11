@@ -81,6 +81,17 @@ export interface EvakuasiData {
   stage: string;
   wind: { bearingDeg: number; speedKmh: number; source: string } | null;
   danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
+  posko?: {
+    safe: { id: string; name: string; lat: number; lng: number; capacity: number }[];
+    rejected: {
+      teaName: string;
+      reason: string;
+      distanceKm: number;
+      lat: number | null;
+      lng: number | null;
+      capacity: number | null;
+    }[];
+  };
 }
 
 export interface AdminState {

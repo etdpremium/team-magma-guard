@@ -6,11 +6,14 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z, ZodError } from 'zod';
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import type { AppConfig } from '../env.js';
 import type { Repo } from '../db/repo.js';
 import type { Poller } from '../engine/poller.js';
 import type { Dispatcher } from '../engine/dispatcher.js';
 import { SseBus } from '../engine/sse.js';
+import { resolveRoot } from '../node-paths.js';
 import { registerSchema, simulateSchema } from '@magma-guard/shared';
 import { RoutingEngine } from '../routing/engine.js';
 import { fetchOsrmRoute } from '../routing/osrm.js';
@@ -153,7 +156,24 @@ export function buildApp(ctx: AppContext): Hono {
         wind,
       ),
     );
-    return c.json({ resident: r, volcano, route, stage: st?.stage ?? 'NORMAL', wind, danger });
+    // Pinjem koordinat untuk posko yang ditolak agar dapat dipetakan.
+    const byName = new Map(teas.map((t) => [t.name, t]));
+    const rejectedPosko = route.rejectedRoutes.map((x) => {
+      const t = byName.get(x.teaName);
+      return { ...x, lat: t?.lat ?? null, lng: t?.lng ?? null, capacity: t?.capacity ?? null };
+    });
+    const safePosko = teas
+      .filter((t) => !rejectedPosko.some((x) => x.teaName === t.name))
+      .map((t) => ({ id: t.id, name: t.name, lat: t.lat, lng: t.lng, capacity: t.capacity }));
+    return c.json({
+      resident: r,
+      volcano,
+      route,
+      stage: st?.stage ?? 'NORMAL',
+      wind,
+      danger,
+      posko: { safe: safePosko, rejected: rejectedPosko },
+    });
   });
 
   app.post('/api/evakuasi/:token/status', async (c) => {
@@ -245,26 +265,69 @@ export function buildApp(ctx: AppContext): Hono {
   });
 
   // ---------- WMS passthrough (official MAGMA overlay; cached) ----------
-  app.get('/api/wms/:volcanoCode', async (c) => {
-    const code = c.req.param('volcanoCode');
-    const v = repo.allVolcanoes().find((x) => x.code === code);
-    if (!v) return c.json({ error: 'unknown volcano' }, 404);
-    const url = new URL('https://vsi.esdm.go.id/geoserver/wms');
+  /**
+   * Legenda layer WMS publik MAGMA (geohazard), diproksi & di-cache di disk.
+   * Endpoint tile dirender langsung oleh Leaflet dari browser (publik, tanpa
+   * proxy — sesuai arahan panitia); legenda di-cache server agar tidak
+   * meminta berulang (Ketentuan Teknis §3.4) dan membawa waktu pengambilan (§8.1).
+   * GET /api/wms/legend?layer=pmbgi:krb_gunungapi_indonesia
+   */
+  app.get('/api/wms/legend', async (c) => {
+    const layer = c.req.query('layer') ?? '';
+    if (!/^pmbgi:[a-zA-Z0-9_-]+$/.test(layer)) {
+      return c.json({ error: 'nama layer tidak valid (format: pmbgi:nama_layer)' }, 400);
+    }
+    const slug = layer.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const dir = resolveRoot('data/wms-cache');
+    const imgPath = `${dir}/legend_${slug}.png`;
+    const metaPath = `${dir}/legend_${slug}.meta.json`;
+    const TTL_MS = 24 * 3600_000;
+
+    try {
+      const meta = readMeta(metaPath);
+      if (meta && Date.now() - meta.fetchedAtMs < TTL_MS && existsSync(imgPath)) {
+        const buf = await readFile(imgPath);
+        return new Response(buf, {
+          headers: {
+            'Content-Type': 'image/png',
+            'Cache-Control': 'public, max-age=3600',
+            'X-WMS-Fetched-At': new Date(meta.fetchedAtMs).toISOString(),
+          },
+        });
+      }
+    } catch {
+      // cache miss / corrupt — lanjut ambil ulang
+    }
+
+    const url = new URL('https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms');
     url.searchParams.set('service', 'WMS');
     url.searchParams.set('version', '1.1.1');
-    url.searchParams.set('request', 'GetMap');
-    url.searchParams.set('layers', 'stakeholder_pvmbg:Jabar_Zonasi');
-    url.searchParams.set('bbox', `${v.lng - 0.3},${v.lat - 0.3},${v.lng + 0.3},${v.lat + 0.3}`);
-    url.searchParams.set('width', '512');
-    url.searchParams.set('height', '512');
-    url.searchParams.set('srs', 'EPSG:4326');
+    url.searchParams.set('request', 'GetLegendGraphic');
+    url.searchParams.set('layer', layer);
     url.searchParams.set('format', 'image/png');
-    url.searchParams.set('transparent', 'true');
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) return c.json({ error: 'upstream WMS failed' }, 502);
-    const buf = await res.arrayBuffer();
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(20_000),
+      headers: {
+        Accept: 'image/png',
+        'User-Agent':
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+    });
+    if (!res.ok) return c.json({ error: `upstream WMS gagal (HTTP ${res.status})` }, 502);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    try {
+      mkdirSync(dir, { recursive: true });
+      await writeFile(imgPath, buf);
+      writeMeta(metaPath, { fetchedAtMs: Date.now() });
+    } catch (e) {
+      console.error('[wms] cache write failed:', e instanceof Error ? e.message : e);
+    }
     return new Response(buf, {
-      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' },
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=3600',
+        'X-WMS-Fetched-At': new Date().toISOString(),
+      },
     });
   });
 
@@ -289,6 +352,24 @@ function zErrorResponse(c: Context, err: unknown): Response {
     return c.json({ error: 'Validasi gagal', issues: err.issues }, 400);
   }
   return c.json({ error: err instanceof Error ? err.message : 'kesalahan server' }, 500);
+}
+
+/** Baca/tulis metadata waktu pengambilan legenda WMS (Ketentuan Teknis §8.1). */
+function readMeta(path: string): { fetchedAtMs: number } | null {
+  try {
+    const raw = readFileSync(path, 'utf8');
+    const j = JSON.parse(raw) as { fetchedAtMs?: number };
+    return typeof j.fetchedAtMs === 'number' ? { fetchedAtMs: j.fetchedAtMs } : null;
+  } catch {
+    return null;
+  }
+}
+function writeMeta(path: string, meta: { fetchedAtMs: number }): void {
+  try {
+    writeFileSync(path, JSON.stringify(meta));
+  } catch {
+    /* best effort */
+  }
 }
 
 function randomToken(): string {

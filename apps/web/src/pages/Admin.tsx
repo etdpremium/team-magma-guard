@@ -362,14 +362,19 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
     const c = V_COORDS[v.code];
     if (!c) return [];
     const [lng, lat] = c;
+    // Radius & jangkauan abu dari data resmi MAGMA (parse VAR) — bukan angka tetap.
+    const radiusKm = v.danger?.radiusKm ?? 5;
+    const reachKm = v.danger?.sectors?.length
+      ? Math.max(...v.danger.sectors.map((s) => s.reachKm))
+      : radiusKm * 2.2;
     const list: MapPoly[] = [
-      { id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, 5, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 },
+      { id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 },
     ];
     if (v.wind) {
       list.push({
         id: `${v.code}-ash`,
         kind: 'polygon',
-        coords: wedgePolygon({ lng, lat }, v.wind.bearingDeg, 30, 11, 32),
+        coords: wedgePolygon({ lng, lat }, v.wind.bearingDeg, 30, reachKm, 32),
         color: MAP_COLORS.ash,
         fillOpacity: 0.28,
         weight: 1,
@@ -379,7 +384,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
       list.push({
         id: `${v.code}-focus`,
         kind: 'polygon',
-        coords: circlePolygon({ lng, lat }, 7, 48),
+        coords: circlePolygon({ lng, lat }, radiusKm + 2, 48),
         color: '#22d3ee',
         fillOpacity: 0,
         weight: 2,
@@ -390,7 +395,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
   });
 
   const legend: LegendItem[] = [
-    { color: MAP_COLORS.danger, label: 'Radius bahaya 5 km' },
+    { color: MAP_COLORS.danger, label: 'Radius bahaya (data VAR MAGMA)' },
     { color: MAP_COLORS.ash, label: 'Sektor hujan abu', shape: 'square' },
     { color: '#f59e0b', label: 'Status Siaga' },
     { color: '#10b981', label: 'Normal' },

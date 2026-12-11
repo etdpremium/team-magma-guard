@@ -32,17 +32,44 @@ export default function Evakuasi() {
     );
   }
 
-  const { resident, volcano, route } = data;
+  const { resident, volcano, route, posko } = data;
   const [vLng, vLat] = [volcano.lng, volcano.lat];
   const windBearing = data.wind?.bearingDeg ?? 135;
+  // Radius & sektor bahaya langsung dari data resmi MAGMA (parse VAR) — bukan angka tetap.
+  const dangerKm = data.danger?.radiusKm ?? 5;
+  const sectorReachKm = data.danger?.sectors?.length
+    ? Math.max(...data.danger.sectors.map((s) => s.reachKm))
+    : dangerKm * 2.2;
 
-  const dangerRing = circlePolygon({ lng: vLng, lat: vLat }, 5, 48);
-  const ashWedge = wedgePolygon({ lng: vLng, lat: vLat }, windBearing, 30, 11, 32);
+  const dangerRing = circlePolygon({ lng: vLng, lat: vLat }, dangerKm, 48);
+  const ashWedge = wedgePolygon({ lng: vLng, lat: vLat }, windBearing, 30, sectorReachKm, 32);
 
   const markers: MapMarker[] = [
     { id: 'kawah', lng: vLng, lat: vLat, color: MAP_COLORS.danger, label: volcano.name, icon: '▲' },
     { id: 'rumah', lng: resident.lng, lat: resident.lat, color: MAP_COLORS.resident, label: 'Rumah Anda', icon: '●' },
     { id: 'tea', lng: route.tea.lng, lat: route.tea.lat, color: MAP_COLORS.tea, label: route.tea.name, icon: '✓' },
+    // Semua posko aman (bukan hanya tujuan) — dipetakan hijau.
+    ...(posko?.safe ?? [])
+      .filter((p) => p.id !== route.tea.id)
+      .map((p) => ({
+        id: `safe-${p.id}`,
+        lng: p.lng,
+        lat: p.lat,
+        color: MAP_COLORS.tea,
+        label: p.name,
+        icon: '⌂',
+      })),
+    // Posko yang ditolak sistem — dipetakan abu-abu silang.
+    ...(posko?.rejected ?? [])
+      .filter((p) => p.lat != null && p.lng != null)
+      .map((p, i) => ({
+        id: `rej-${i}`,
+        lng: p.lng!,
+        lat: p.lat!,
+        color: MAP_COLORS.routeRejected,
+        label: `${p.teaName} — tidak aman`,
+        icon: '✕',
+      })),
   ];
   const polys: MapPoly[] = [
     { id: 'ash', kind: 'polygon', coords: ashWedge, color: MAP_COLORS.ash, fillOpacity: 0.35, weight: 1 },
@@ -50,32 +77,48 @@ export default function Evakuasi() {
     { id: 'route', kind: 'line', coords: route.geometry, color: MAP_COLORS.routeSafe, weight: 6 },
   ];
   const legend: LegendItem[] = [
-    { color: MAP_COLORS.danger, label: 'Radius bahaya 5 km' },
-    { color: MAP_COLORS.ash, label: 'Sektor hujan abu', shape: 'square' },
+    { color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` },
+    { color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' },
     { color: MAP_COLORS.routeSafe, label: 'Rute Anda', shape: 'line' },
-    { color: MAP_COLORS.tea, label: 'Titik kumpul (TEA)' },
+    { color: MAP_COLORS.tea, label: 'Posko aman (TEA)' },
   ];
 
   return (
-    <div className="min-h-full bg-slate-50">
-      <div className="mx-auto max-w-4xl p-4 md:p-6">
-        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-          <div>
-            <div className="text-xs text-slate-500 uppercase tracking-wider font-semibold flex items-center gap-1.5">
-              <Icon name={data.stage === 'EVAKUASI' ? 'alert' : 'route'} size={14} />
-              {data.stage === 'EVAKUASI' ? 'Instruksi Evakuasi' : 'Pratinjau Rute'}
+    <div className="min-h-full bg-slate-50 flex flex-col">
+      <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
+        <div className="mx-auto max-w-4xl flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid place-items-center w-10 h-10 rounded-lg bg-red-600 text-white">
+              <Icon name="alert" size={22} />
+            </span>
+            <div>
+              <h1 className="text-lg font-bold leading-tight text-slate-900">
+                {data.stage === 'EVAKUASI' ? 'Instruksi Evakuasi' : 'Rute Evakuasi Anda'}
+              </h1>
+              <p className="text-[11px] text-slate-400">
+                Personal · {volcano.name} · disusun dari data resmi MAGMA
+              </p>
             </div>
-            <h1 className="text-2xl font-bold text-slate-900">{volcano.name}</h1>
           </div>
-          <Link
-            to={`/pantau${token ? `?t=${token}` : ''}`}
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700"
-          >
-            <Icon name="arrow-right" size={15} className="rotate-180" />
-            Pantau
-          </Link>
+          <div className="flex items-center gap-3 text-xs">
+            {data.danger && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium bg-red-50 text-red-700 border border-red-200">
+                <Icon name="alert" size={12} />
+                Radius {data.danger.radiusKm} km
+              </span>
+            )}
+            <Link
+              to={`/pantau${token ? `?t=${token}` : ''}`}
+              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
+            >
+              <Icon name="arrow-right" size={13} className="rotate-180" />
+              Pantau
+            </Link>
+          </div>
         </div>
+      </header>
 
+      <div className="mx-auto max-w-4xl w-full p-4 md:p-6 flex-1">
         {data.stage === 'EVAKUASI' && (
           <div className="bg-red-600 text-white rounded-2xl p-5 mb-4 shadow-lg">
             <div className="flex items-center gap-2.5 text-lg font-bold">
@@ -122,7 +165,6 @@ export default function Evakuasi() {
             polys={polys}
             legend={legend}
             fitToContent
-            scrollZoom
             height="60vh"
           />
         </div>
@@ -149,6 +191,34 @@ export default function Evakuasi() {
               <div className="text-lg font-bold text-slate-900 tabular-nums">{route.tea.capacity} orang</div>
             </div>
           </div>
+
+          {(posko?.safe?.length ?? 0) > 0 && (
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <div className="text-xs text-slate-500 mb-2 flex items-center gap-1.5">
+                <Icon name="pin" size={13} />
+                Posko pengungsian aman lainnya di sekitar {volcano.name} ({posko!.safe.length}):
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {posko!.safe.map((p) => (
+                  <Link
+                    key={p.id}
+                    to="#"
+                    onClick={(e) => e.preventDefault()}
+                    className="flex items-center gap-2.5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm"
+                  >
+                    <span className="grid place-items-center w-7 h-7 rounded-md bg-emerald-600 text-white shrink-0 text-xs">
+                      ⌂
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block font-medium text-slate-800 truncate">{p.name}</span>
+                      <span className="text-[11px] text-slate-500">kapasitas {p.capacity} orang</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-5 pt-4 border-t border-slate-100">
             <div className="text-xs text-slate-500 mb-2">Laporkan status Anda ke command center:</div>
             <div className="flex gap-2 flex-wrap">

@@ -59,29 +59,73 @@ export default function Pantau() {
   }
 
   const anySiaga = data.volcanoes.some((v) => v.stage !== 'NORMAL');
+  // Warga diasosiasikan ke gunung api terdekat rumahnya (saat daftar, server hitung nearest).
+  // Gunung itu ditampilkan pertama dengan badge "Gunung Anda" — sisanya sebagai konteks.
+  const myCode = data.resident?.volcano_code ?? null;
+  const sorted = [...data.volcanoes].sort((a, b) => {
+    if (a.code === myCode) return -1;
+    if (b.code === myCode) return 1;
+    return 0;
+  });
 
   return (
-    <div className="min-h-full bg-slate-50">
-      <div className="mx-auto max-w-3xl p-5 pt-8">
-        <div className="flex items-center justify-between mb-6">
-          <button
-            onClick={() => {
-              sessionStorage.removeItem('mg-token');
-              window.location.href = '/';
-            }}
-            className="inline-flex items-center gap-1.5 text-slate-500 text-sm hover:text-slate-700"
-          >
-            <Icon name="logout" size={16} />
-            Keluar
-          </button>
-          {updated && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-              <Icon name="clock" size={14} />
-              Diperbarui {updated}
+    <div className="min-h-full bg-slate-50 flex flex-col">
+      <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
+        <div className="mx-auto max-w-3xl flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid place-items-center w-10 h-10 rounded-lg bg-magma-600 text-white">
+              <Icon name="volcano" size={22} />
+            </span>
+            <div>
+              <h1 className="text-lg font-bold leading-tight text-slate-900">Pantauan Warga</h1>
+              <p className="text-[11px] text-slate-400">
+                Himbauan dini otomatis dari MAGMA · {data.resident ? data.resident.name : 'umum'}
+              </p>
             </div>
-          )}
+          </div>
+          <div className="flex items-center gap-3 text-xs text-slate-500">
+            {data.dataSource && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
+                  data.dataSource.live
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }`}
+                title={
+                  data.dataSource.lastFetchedAt
+                    ? `Data ${new Date(data.dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB`
+                    : 'Belum ada data'
+                }
+              >
+                <span
+                  className={`inline-block w-2 h-2 rounded-full ${
+                    data.dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
+                {data.dataSource.live ? 'MAGMA LIVE' : 'SNAPSHOT'}
+              </span>
+            )}
+            {updated && (
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <Icon name="clock" size={13} />
+                {updated}
+              </span>
+            )}
+            <button
+              onClick={() => {
+                sessionStorage.removeItem('mg-token');
+                window.location.href = '/';
+              }}
+              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700"
+            >
+              <Icon name="logout" size={14} />
+              Keluar
+            </button>
+          </div>
         </div>
+      </header>
 
+      <div className="mx-auto max-w-3xl w-full p-5 pt-6 flex-1">
         {data.resident && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
             <div className="flex items-center gap-3">
@@ -116,7 +160,7 @@ export default function Pantau() {
           </div>
         )}
 
-        {data.volcanoes.map((v) => (
+        {sorted.map((v) => (
           <VolcanoCard key={v.code} v={v} resident={data.resident} checklist={data.checklist} token={token} />
         ))}
 
@@ -174,7 +218,15 @@ function VolcanoCard({
     >
       <div className="flex items-start justify-between gap-3 mb-2">
         <div>
-          <div className="text-2xl font-bold text-slate-900">{v.name}</div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="text-2xl font-bold text-slate-900">{v.name}</div>
+            {resident?.volcano_code === v.code && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-50 border border-cyan-200 text-cyan-700 text-[11px] font-bold tracking-wide">
+                <Icon name="pin" size={11} />
+                GUNUNG ANDA
+              </span>
+            )}
+          </div>
           <div className="text-sm text-slate-600">{v.levelLabel}</div>
         </div>
         <StagePill stage={v.stage} />
