@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiGet, apiPost, sseUrl, type AdminState, type DataSourceStatus, type ResidentView, type VolcanoView } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
-import { MAP_COLORS } from '../lib/mapStyle.js';
+import { MAP_COLORS, stageColor } from '../lib/mapStyle.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
 import Icon from '../components/Icon.js';
 
 // ArcGIS-style dashboard palette
-const OPS = '#17a2b8'; // teal ops accent
-const OPS_DARK = '#0e7490';
+const OPS = '#ea580c'; // brand oranye MAGMA
+const OPS_DARK = '#c2410c';
 
 export default function Admin() {
   const [authed, setAuthed] = useState(false);
@@ -44,7 +44,7 @@ export default function Admin() {
     return (
       <div className="min-h-full grid place-items-center bg-slate-100 text-slate-900">
         <form onSubmit={login} className="w-full max-w-sm p-8">
-          <span className="grid place-items-center w-12 h-12 mb-5 rounded-xl bg-white shadow-sm border border-slate-200 text-cyan-700">
+          <span className="grid place-items-center w-12 h-12 mb-5 rounded-xl bg-white shadow-sm border border-slate-200 text-orange-700">
             <Icon name="shield" size={26} />
           </span>
           <h1 className="text-2xl font-bold mb-1">Command Center</h1>
@@ -59,7 +59,7 @@ export default function Admin() {
             placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-3 rounded-lg bg-white border border-slate-300 outline-none mb-3 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100 transition shadow-sm"
+            className="w-full px-4 py-3 rounded-lg bg-white border border-slate-300 outline-none mb-3 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 transition shadow-sm"
           />
           {error && (
             <div className="flex items-center gap-2 text-red-600 text-sm mb-3">
@@ -309,7 +309,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
             onClick={() => setPanel(key)}
             className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wide border-b-2 transition ${
               panel === key
-                ? 'text-cyan-700 border-cyan-500 bg-cyan-50/50'
+                ? 'text-orange-700 border-orange-500 bg-orange-50/50'
                 : 'text-slate-400 border-transparent hover:text-slate-600'
             }`}
           >
@@ -477,7 +477,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           </div>
 
           {modeMsg && (
-            <div className="mt-2.5 p-2.5 rounded-md bg-cyan-50 border border-cyan-200 text-[11px] text-cyan-800 flex items-start gap-1.5">
+            <div className="mt-2.5 p-2.5 rounded-md bg-orange-50 border border-orange-200 text-[11px] text-orange-800 flex items-start gap-1.5">
               <Icon name="info" size={12} className="mt-0.5 shrink-0" />
               <span>{modeMsg}</span>
             </div>
@@ -499,7 +499,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-700 truncate">{r.name}</span>
                   {r.voice_language !== 'none' && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-700 font-semibold">
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-orange-500/15 text-orange-700 font-semibold">
                       {r.voice_language.toUpperCase()}
                     </span>
                   )}
@@ -595,9 +595,9 @@ function ExportMenu() {
             </div>
             <button
               onClick={() => download('md')}
-              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700"
+              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700"
             >
-              <Icon name="download" size={14} className="text-cyan-700" />
+              <Icon name="download" size={14} className="text-orange-700" />
               <span>
                 Laporan (Markdown)
                 <span className="block text-[11px] text-slate-400">Naratif terbaca — untuk briefing</span>
@@ -605,9 +605,9 @@ function ExportMenu() {
             </button>
             <button
               onClick={() => download('csv')}
-              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
             >
-              <Icon name="download" size={14} className="text-cyan-700" />
+              <Icon name="download" size={14} className="text-orange-700" />
               <span>
                 Tabel (CSV)
                 <span className="block text-[11px] text-slate-400">Buka di Excel/Sheets</span>
@@ -615,9 +615,9 @@ function ExportMenu() {
             </button>
             <button
               onClick={() => download('json')}
-              className="w-full text-left px-3 py-2.5 hover:bg-cyan-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
             >
-              <Icon name="download" size={14} className="text-cyan-700" />
+              <Icon name="download" size={14} className="text-orange-700" />
               <span>
                 Mentah (JSON)
                 <span className="block text-[11px] text-slate-400">Integrasi sistem lain</span>
@@ -664,8 +664,10 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
     const [lng, lat] = c;
     // Radius & jangkauan abu dari data resmi MAGMA (parse VAR) — bukan angka tetap.
     // Bila teks tidak menyebut radius, lingkaran tidak digambar (tidak dikarang).
+    // Warna mengikuti tahap: merah hanya untuk EVAKUASI.
     const hasRadius = v.danger?.radiusKm != null;
     const radiusKm = v.danger?.radiusKm ?? 0;
+    const sc = stageColor(v.stage);
     const reachKm = v.danger?.sectors?.length
       ? Math.max(...v.danger.sectors.map((s) => s.reachKm))
       : hasRadius
@@ -673,7 +675,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
         : 0;
     const list: MapPoly[] = [];
     if (hasRadius) {
-      list.push({ id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 });
+      list.push({ id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: sc, fillOpacity: 0.14, weight: 1 });
     }
     if (v.wind && reachKm > 0) {
       list.push({
@@ -700,7 +702,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
   });
 
   const legend: LegendItem[] = [
-    { color: MAP_COLORS.danger, label: 'Radius bahaya (data VAR MAGMA)' },
+    { color: stageColor(pantau.some((v) => v.stage === 'EVAKUASI') ? 'EVAKUASI' : pantau.some((v) => v.stage === 'SIAGA') ? 'SIAGA' : 'NORMAL'), label: 'Radius bahaya (data VAR MAGMA, warna = tahap)' },
     { color: MAP_COLORS.ash, label: 'Sektor hujan abu', shape: 'square' },
     { color: '#f59e0b', label: 'Status Siaga' },
     { color: '#10b981', label: 'Normal' },
@@ -756,7 +758,7 @@ function AlertList({
           lengkap: level resmi, Indikator Eskalasi, sumber, waktu pembaruan. */}
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden mb-3">
         <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/80">
-          <Icon name="volcano" size={15} className="text-cyan-700" />
+          <Icon name="volcano" size={15} className="text-orange-700" />
           <span className="font-bold text-sm text-slate-800">Status Gunung</span>
           <span className="ml-auto text-[10px] text-slate-400 font-medium">
             {mode === 'realtime' ? 'Realtime MAGMA' : 'Skenario Tes'}
@@ -955,7 +957,7 @@ function TabBtn({
     <button
       onClick={onClick}
       className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wider transition border-b-2 ${
-        active ? 'text-cyan-700' : 'text-slate-400 border-transparent hover:text-slate-600'
+        active ? 'text-orange-700' : 'text-slate-400 border-transparent hover:text-slate-600'
       }`}
       style={active ? { borderColor: OPS } : undefined}
     >
@@ -1015,7 +1017,7 @@ function SimBtn({
   disabled,
   onClick,
   label,
-  className = 'bg-cyan-700',
+  className = 'bg-orange-600',
 }: {
   disabled: boolean;
   onClick: () => void;

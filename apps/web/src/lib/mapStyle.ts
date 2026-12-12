@@ -64,3 +64,17 @@ export const MAP_COLORS = {
   tea: '#10b981',
   resident: '#38bdf8',
 } as const;
+
+/**
+ * Warna semantik tahap: NORMAL hijau, SIAGA amber, EVAKUASI merah.
+ * Merah SEPENUHNYA dicadangkan untuk EVAKUASI — termasuk zona bahaya di peta,
+ * supaya warga tidak melihat warna merah saat status baru Siaga.
+ */
+export const STAGE_COLORS: Record<'NORMAL' | 'SIAGA' | 'EVAKUASI', string> = {
+  NORMAL: '#10b981',
+  SIAGA: '#f59e0b',
+  EVAKUASI: '#dc2626',
+};
+
+export const stageColor = (stage: string): string =>
+  STAGE_COLORS[stage as keyof typeof STAGE_COLORS] ?? MAP_COLORS.danger;

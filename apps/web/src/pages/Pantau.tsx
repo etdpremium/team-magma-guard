@@ -5,10 +5,10 @@ import Icon from '../components/Icon.js';
 import { StagePill } from '../components/charts.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
-import { MAP_COLORS } from '../lib/mapStyle.js';
+import { MAP_COLORS, stageColor } from '../lib/mapStyle.js';
 
 // Palet kontraproduktif untuk kontras dan kenyamanan mata
-const OPS = '#0e7490'; // teal-700 lembut
+const OPS = '#ea580c'; // brand oranye MAGMA
 
 export default function Pantau() {
   const [params] = useSearchParams();
@@ -257,7 +257,7 @@ function WargaDashboard({
             onClick={() => setPanel(key)}
             className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wide border-b-2 transition ${
               panel === key
-                ? 'text-cyan-700 border-cyan-500 bg-cyan-50/50'
+                ? 'text-orange-700 border-orange-500 bg-orange-50/50'
                 : 'text-slate-400 border-transparent hover:text-slate-600'
             }`}
           >
@@ -296,7 +296,7 @@ function WargaDashboard({
               </div>
             </div>
           ) : (
-            <Link to="/" className="block text-sm text-cyan-700 hover:underline">
+            <Link to="/" className="block text-sm text-orange-700 hover:underline">
               Daftarkan nomor WhatsApp Anda →
             </Link>
           )}
@@ -366,7 +366,7 @@ function WargaDashboard({
                 href={`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lng}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-cyan-300 transition"
+                className="block p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-orange-300 transition"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-medium text-slate-800 min-w-0">
@@ -390,7 +390,7 @@ function WargaDashboard({
                     <a
                       href={`tel:${t.picPhone.replace(/[^0-9+]/g, '')}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-700 hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-orange-700 hover:underline"
                     >
                       <Icon name="phone" size={11} />
                       {t.picPhone}
@@ -427,7 +427,7 @@ function WargaDashboard({
                           { item: it.item, checked: e.target.checked },
                         ).catch(() => {});
                       }}
-                      className="w-5 h-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                      className="w-5 h-5 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
                       style={{ accentColor: OPS }}
                     />
                     {it.item}
@@ -484,14 +484,12 @@ function SituationMap({
     : hasRadius
       ? dangerKm * 2.2
       : 0;
-
-  // Warna marker kawah mengikuti status resmi: NORMAL hijau, SIAGA amber,
-  // EVAKUASI merah — konsisten dengan badge & panel di seluruh aplikasi.
-  const stageColor =
-    mine.stage === 'EVAKUASI' ? MAP_COLORS.danger : mine.stage === 'SIAGA' ? '#f59e0b' : '#10b981';
+  // Warna marker kawah & zona mengikuti status resmi: NORMAL hijau, SIAGA
+  // amber, EVAKUASI merah — merah dicadangkan hanya untuk evakuasi.
+  const sc = stageColor(mine.stage);
 
   const markers: MapMarker[] = [
-    { id: 'kawah', lng: mine.lng, lat: mine.lat, color: stageColor, label: mine.name, icon: '▲' },
+    { id: 'kawah', lng: mine.lng, lat: mine.lat, color: sc, label: mine.name, icon: '▲' },
   ];
   if (resident) {
     markers.push({
@@ -519,7 +517,7 @@ function SituationMap({
 
   const polys: MapPoly[] = [];
   if (hasRadius) {
-    polys.push({ id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 });
+    polys.push({ id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: sc, fillOpacity: 0.12, weight: 1 });
   }
   if (mine.wind && sectorReachKm > 0) {
     polys.push({
@@ -533,7 +531,7 @@ function SituationMap({
   }
 
   const legend: LegendItem[] = [];
-  if (hasRadius) legend.push({ color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` });
+  if (hasRadius) legend.push({ color: sc, label: `Radius bahaya ${dangerKm} km` });
   if (mine.wind && sectorReachKm > 0) {
     legend.push({ color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' });
   }

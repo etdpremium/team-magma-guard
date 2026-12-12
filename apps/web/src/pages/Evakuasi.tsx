@@ -204,7 +204,7 @@ export default function Evakuasi() {
                 {route.tea.picPhone && (
                   <a
                     href={`tel:${route.tea.picPhone.replace(/[^0-9+]/g, '')}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-300 bg-cyan-50 text-cyan-700 text-xs font-semibold hover:bg-cyan-100 transition"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-orange-300 bg-orange-50 text-orange-700 text-xs font-semibold hover:bg-orange-100 transition"
                   >
                     <Icon name="phone" size={13} />
                     {route.tea.picPhone}
@@ -255,7 +255,7 @@ export default function Evakuasi() {
                         <a
                           href={`tel:${p.picPhone.replace(/[^0-9+]/g, '')}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-700 hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-orange-700 hover:underline"
                         >
                           <Icon name="phone" size={10} />
                           {p.picPhone}
