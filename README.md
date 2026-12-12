@@ -1,6 +1,6 @@
 # 🌋 MAGMA-Guard
 
-> **Sistem peringatan dini & evakuasi gunung api berbasis WhatsApp — tanpa aplikasi tambahan.**
+> **Sistem peringatan dini & evakuasi gunung api berbasis pesan instan — tanpa aplikasi tambahan.**
 > Tim **Swara Bumi** · MAGMA API HACK 2026 · PVMBG — Badan Geologi, Kementerian ESDM
 
 ---
@@ -9,7 +9,8 @@
 
 **MAGMA-Guard** adalah sistem peringatan dini dan evakuasi gunung api yang mengonsumsi
 **MAGMA API resmi** (level aktivitas, VEN, VONA, VAR) dan menyampaikannya kepada
-warga terdampak melalui saluran yang sudah mereka miliki: **WhatsApp**, ditambah satu
+warga terdampak melalui saluran yang sudah mereka miliki: **pesan instan
+(WhatsApp / Telegram)**, ditambah satu
 tautan web personal untuk peta dan rute evakuasi.
 
 Aplikasi ini dibangun untuk **orang yang terdampak**, bukan untuk ahli vulkanologi:
@@ -103,7 +104,7 @@ permintaan, sesuai §3.3 (tidak ada polling <3 detik).
 - **Validasi**: Zod 4 (semua masukan pengguna divalidasi)
 - **LLM**: Groq (`openai/gpt-oss-120b`) — menyederhanakan teks resmi ke Bahasa Indonesia warga
 - **TTS**: ElevenLabs `eleven_v4` — bahasa daerah
-- **Notifikasi**: WhatsApp Cloud API (hanya kirim)
+- **Notifikasi**: WhatsApp Cloud API *dan* Telegram Bot API (dipilih via `NOTIFY_PROVIDER`) — hanya kirim
 - **Deploy**: Cloudflare Tunnel (`cloudflared`, open source, Apache-2.0) — HTTPS otomatis
 
 ## 6. Petunjuk Instalasi & Penggunaan
@@ -126,8 +127,15 @@ Buka `http://localhost:3000`:
 - **`/evakuasi/<token>`** — peta & rute evakuasi personal (wind-aware)
 - **`/admin`** — Command Center BPBD (password: `ADMIN_PASSWORD` di `.env`)
 
-**Login demo**: nomor WhatsApp `6281234567001` (Pak Bambang, terpantau Semeru).
+**Login demo**: nomor WhatsApp `62895404875251` (muhammad wafiq zulfani naim, terpantau Merapi).
 **Admin demo**: `/admin` dengan password `magma-admin-2026`.
+
+> **Catatan saluran demo**: instance demo ini mengirim notifikasi melalui **bot
+> Telegram `@magma_guard_bot`**. Saluran WhatsApp Cloud API memerlukan persetujuan
+> Meta Business yang belum terbit selama lomba berlangsung; implementasi keduanya
+> sudah tersedia dan dipertukarkan hanya lewat `NOTIFY_PROVIDER` di `.env` — kode
+> aplikasi tidak berubah. Konsep *zero-app* tetap berlaku: warga tidak perlu
+> memasang aplikasi baru.
 
 ### Batas operasional yang diterapkan
 
@@ -148,13 +156,19 @@ kerentanan dependensi (saat pengumpulan: **0 kerentanan**).
 | hono | ^4.13.24 | github.com/honojs/hono | MIT |
 | @hono/node-server | ^2.1.11 | github.com/honojs/node-server | MIT |
 | zod | ^4.6.7 | github.com/colinhacks/zod | MIT |
-| react / react-dom | ^19.3.1 | github.com/facebook/react | MIT |
-| react-router-dom | ^7.18.7 | github.com/remix-run/react-router | MIT |
+| react / react-dom | ^19.0.0 | github.com/facebook/react | MIT |
+| react-router-dom | ^7.1.1 | github.com/remix-run/react-router | MIT |
 | leaflet | ^1.9.4 | github.com/Leaflet/Leaflet | BSD-2-Clause |
 | typescript | ^5.7.2 | github.com/microsoft/TypeScript | Apache-2.0 |
 | vite | ^6.0.7 | github.com/vitejs/vite | MIT |
+| @vitejs/plugin-react | ^4.3.4 | github.com/vitejs/vite-plugin-react | MIT |
 | tailwindcss | ^3.4.17 | github.com/tailwindlabs/tailwindcss | MIT |
-| @types/* | latest | github.com/DefinitelyTyped/DefinitelyTyped | MIT |
+| postcss / autoprefixer | ^8.4.49 / ^10.4.20 | github.com/postcss/postcss · github.com/postcss/autoprefixer | MIT |
+| @types/react, @types/react-dom | ^19.0.2 | github.com/DefinitelyTyped/DefinitelyTyped | MIT |
+| node:sqlite | bawaan Node.js 22 | nodejs.org/nodejs | MIT (Node.js) |
+
+Semua komponen 100% **open source lisensi permissive** (MIT / BSD-2 / Apache-2.0).
+Penyimpanan data memakai modul bawaan Node.js (`node:sqlite`) tanpa ORM tambahan.
 
 **Dataset peta**: OpenStreetMap (ODbL, atribusi © OpenStreetMap contributors ditampilkan di peta).
 
@@ -163,7 +177,8 @@ alternatif open source yang dapat menggantikan tanpa mengubah kode aplikasi:
 
 | Layanan | Digunakan untuk | Alternatif open source |
 |---|---|---|
-| WhatsApp Cloud API (Meta) | Mengirim notifikasi | WAHA / Baileys (gateway WA self-hosted) atau gateway SMS/SMTP |
+| Telegram Bot API (instance demo) | Mengirim notifikasi teks + voice | Bot self-hosted via MTProto (telethon/gramJS); atau gateway SMS/SMTP |
+| WhatsApp Cloud API (tersedia, `NOTIFY_PROVIDER=whatsapp`) | Mengirim notifikasi | WAHA / Baileys (gateway WA self-hosted) atau gateway SMS/SMTP |
 | Groq API | Inferensi LLM penyederhana teks | `gpt-oss-120b` dijalankan lokal via Ollama/vLLM (bobot Apache-2.0) |
 | ElevenLabs TTS | Voice note bahasa daerah | Piper TTS / Coqui TTS (self-hosted) |
 | Cloudflare Tunnel | Egress HTTPS | cloudflared open source (Apache-2.0); atau WireGuard + nginx |
@@ -202,11 +217,16 @@ Dalam pengembangan aplikasi ini, tim menggunakan asisten AI untuk:
 - **penulisan & peninjauan kode** (arsitektur, refactor, debugging);
 - **penyusunan dokumentasi** (README, komentar).
 
-Teks Bahasa Indonesia untuk notifikasi warga disusun ulang oleh **Groq
-(`openai/gpt-oss-120b`)** dari **data resmi MAGMA** — prompt memerintahkan model
-merangkum tanpa menambah informasi di luar sumber resmi (lihat
-`apps/server/src/notify/composer.ts`). Tim bertanggung jawab penuh atas seluruh
-kode hasil AI dan dapat menjelaskan setiap bagian saat presentasi.
+Dalam pengoperasian aplikasi, output berikut dihasilkan oleh model AI dari **data
+resmi MAGMA** (bukan karangan):
+- **Teks Bahasa Indonesia** untuk notifikasi warga — disusun ulang oleh **Groq
+  (`openai/gpt-oss-120b`)**; prompt memerintahkan model merangkum tanpa menambah
+  informasi di luar sumber resmi (lihat `apps/server/src/notify/composer.ts`).
+- **Voice note bahasa daerah** — disintesis oleh **ElevenLabs (`eleven_v4`)**
+  dari teks yang sama (lihat `apps/server/src/notify/tts.ts`).
+
+Tim bertanggung jawab penuh atas seluruh kode hasil AI dan dapat menjelaskan
+setiap bagian saat presentasi.
 
 ## 11. Struktur Proyek
 
