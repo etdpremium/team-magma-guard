@@ -188,11 +188,14 @@ alternatif open source yang dapat menggantikan tanpa mengubah kode aplikasi:
 ## 8. Keamanan Hasil Karya (Ketentuan Teknis §7)
 
 - Tidak ada Secret Key, token, atau kata sandi di kode sumber maupun **riwayat
-  repositori**; berkas `.env.example` hanya berisi placeholder.
+  repositori** (riwayat git dibersihkan via `git filter-repo`); berkas
+  `.env.example` hanya berisi placeholder.
 - Demo daring diakses melalui **HTTPS** (Cloudflare Tunnel).
 - Seluruh masukan pengguna divalidasi dengan Zod (panjang, format nomor, rentang
   koordinat); tidak ada fungsi unggah berkas.
-- Fungsi administrasi (Command Center, simulator) dilindungi password sesi.
+- Fungsi administrasi (Command Center, simulator) **wajib token sesi** — tanpa
+  token selalu 401, termasuk mode development; kata sandi admin dibangkitkan
+  acak bila `ADMIN_PASSWORD` tidak diset (tidak ada kata sandi tetap di kode).
 - Endpoint statis hanya menyajikan hasil build; kredensial MAGMA hanya dipakai
   di sisi server.
 - Hasil pemindaian dependensi: `docs/npm-audit.txt` — **0 kerentanan**.
@@ -238,7 +241,141 @@ data/magma-replay/  # snapshot MAGMA nyata 10–11 Des 2026 (provenance demo)
 docs/               # laporan npm audit
 ```
 
-## 12. Keberlanjutan
+## 12. Peta Situs & Daftar Endpoint API
+
+**Halaman (web warga & admin)**
+
+| Path | Fungsi |
+|---|---|
+| `/` | Pendaftaran & login warga (nomor WhatsApp) |
+| `/pantau?t=<token>` | Status real-time gunung + Indikator Eskalasi + checklist kesiapan (satu layar di HP) |
+| `/evakuasi/<token>` | Peta & rute evakuasi personal wind-aware + posko pengungsian + tombol "Buka rute di Google Maps" |
+| `/admin` | Command Center BPBD (login password) |
+
+**REST API publik** (tidak butuh kredensial server)
+
+| Method | Path | Catatan |
+|---|---|---|
+| `GET` | `/api/health` | Status proses (untuk healthcheck Docker) |
+| `POST` | `/api/daftar` | Daftar warga: `{phone, name, lat, lng, voice}` — Zod divalidasi |
+| `POST` | `/api/masuk` | Login warga: `{phone}` → `{token}` |
+| `GET` | `/api/resident/:token` | Data warga |
+| `GET` | `/api/pantau?t=<token>` | Data peta pantau lengkap (gunung, bahaya, checklist) |
+| `POST` | `/api/pantau/checklist?t=<token>` | `{item, checked}` — centang kesiapan |
+| `GET` | `/api/evakuasi/:token` | Rute personal + posko aman + status |
+| `POST` | `/api/evakuasi/:token/status` | `{status}` siap/berangkat/sampai → langsung ke Command Center |
+| `GET` | `/api/sse/:channel` | Server-Sent Events (`pantau-<token>`, `admin`) — update tanpa reload |
+
+**REST API admin** — semua wajib header `x-admin-token` (401 tanpa)
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `POST` | `/api/admin/login` | `{password}` → `{token}` |
+| `GET` | `/api/admin/state` | Snapshot lengkap Command Center |
+| `POST` | `/api/admin/simulate` | Skenario: level, erupsi, angin, de-eskalasi |
+| `POST` | `/api/admin/backfill` | Isi ulang data dari snapshot |
+| `GET/POST` | `/api/admin/mode` | Baca / alihkan mode realtime ↔ simulasi |
+| `POST` | `/api/admin/realtime-test` | Tes pengambilan data MAGMA live |
+| `GET` | `/api/admin/export?fmt=md|csv|json` | Unduh rangkuman dashboard |
+
+## 13. Variabel Lingkungan (`.env`)
+
+Salin `.env.example` lalu isi. Hanya **wajib** dua kunci MAGMA; selebihnya punya default aman.
+
+| Kunci | Wajib | Keterangan |
+|---|---|---|
+| `MAGMA_APP_ID` | ✅ | App ID tim dari panitia |
+| `MAGMA_SECRET_KEY` | ✅ | Secret Key tim — **hanya di server, tak pernah di klien** |
+| `MAGMA_BASE_URL` | | Default URL resmi MAGMA |
+| `MAGMA_POLL_INTERVAL_SEC` | | Polling MAGMA, default **60 d** (aturan ≥3 d, login ≤1/jam) |
+| `DATA_SOURCE` | | `live` (default) atau `replay` (pakai snapshot tercatat) |
+| `DB_PATH` / `SNAPSHOT_DIR` | | Lokasi SQLite & replay (default `./data/…`) |
+| `NOTIFY_PROVIDER` | | `whatsapp` atau `telegram` (default `whatsapp`) |
+| `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID` | | Kunci WhatsApp Cloud API |
+| `WA_ENABLED` | | `true` hanya setelah nomor uji terdaftar |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | Kunci bot Telegram |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_MODEL_FAST` | | Penyusun teks notifikasi |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`, `ELEVENLABS_VOICE_ID` | | Voice note bahasa daerah |
+| `OSRM_BASE_URL` | | Server routing jalan (default instansi publik) |
+| `ADMIN_PASSWORD` | | Password Command Center — **jika kosong dibangkitan acak** (tak ada kata sandi tetap di kode) |
+| `SESSION_SECRET` | | Penanda sesi admin — acak bila kosong |
+| `PUBLIC_BASE_URL` | | URL publik instance (untuk tautan web warga) |
+| `CORS_ORIGIN` | | Asal yang diizinkan |
+| `NODE_ENV` / `PORT` | | Produksi mis. `production` / `3000` |
+
+## 14. Perintah Pengembangan
+
+```bash
+npm install                 # sekali
+npm run db:migrate          # buat schema SQLite
+npm run seed                # data demo (gunung, TEA, 1 warga terdaftar)
+npm run dev                 # pengembangan: server :3000 + web :5173
+npm run build && npm start  # produksi (serve hasil build)
+npm run typecheck           # pengecekan tipe tanpa build
+npm run demo                # skenario demo terkontrol untuk juri
+#/apps/server: npm run backfill  # isi ulang data dari snapshot
+```
+
+**Re-seed** mengembalikan 1 warga demo (token tetap agar tautan stabil antar re-seed):
+
+```bash
+npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
+```
+
+## 15. Skenario Demo (untuk Juri)
+
+1. **Daftar** (`/`) — masukkan nomor WhatsApp + lokasi rumah di peta → sistem membuat token.
+2. **Pantau** (`/pantau?t=<token>`) — status level gunung apa adanya dari MAGMA, Indikator
+   Eskalasi (himbauan dini, bukan prediksi), badge MAGMA LIVE/SNAPSHOT dengan waktu pengambilan,
+   checklist kesiapan.
+3. **Admin** (`/admin`, password demo) — mode **Realtime** mengambil data resmi MAGMA 60 d
+   sekali; mode **Skenario Erupsi** untuk latihan BPBD (kenaikan level, erupsi, arah angin).
+   Riwayat Pengiriman memantau tiap notifikasi = 2 pesan (teks ID + voice bahasa daerah).
+4. **Evakuasi** (`/evakuasi/<token>`) — rute personal ke TEA di luar sektor abu sesuai arah
+   angin; TEA yang tak aman ditolak beserta alasannya; tombol **Buka rute di Google Maps**
+   membuka navigasi langsung.
+5. **Notifikasi** — tiap dispatch mengirim pesan teks Bahasa Indonesia (Groq) *dan* voice note
+   bahasa daerah (ElevenLabs) ke nomor terdaftar (instance demo: bot Telegram `@magma_guard_bot`).
+
+**Login demo**: nomor WhatsApp `62895404875251` (Bu Rina Uji, terpantau Merapi).
+**Admin demo**: `/admin` dengan password `magma-admin-2026`.
+
+## 16. Pemecahan Masalah
+
+| Gejala | Sebab & Penanganan |
+|---|---|
+| Badge **SNAPSHOT**, bukan LIVE | Kredensial MAGMA kedaluwarsa atau diblokir WAF → otomatis pakai snapshot tercatat; waktunya ditampilkan jujur di badge. Klik **Tes Realtime** di /admin atau tunggu poller 60 d berikutnya |
+| Login admin ditolak padahal password benar | `ADMIN_PASSWORD`/`SESSION_SECRET` dibangkitan acak bila kosong — cek `.env` & set permanen untuk instance demo |
+| Peta tak muncul | Tile OSM diblokir/batch offline — Leaflet raster tetap berjalan di renderer software; cek koneksi egress |
+| Voice note tak terkirim | Kunci `ELEVENLABS_API_KEY` salah atau `NOTIFY_PROVIDER` tak cocup dengan saluran yang aktif |
+| Notifikasi sekarang hanya teks | Riwayat menampilkan 2 pesan tiap notifikasi; bila `FAILED` → cek log pengiriman di /admin |
+
+## 17. Checklist Kepatuhan Ketentuan
+
+**Peraturan §6 (Hasil Karya)**
+
+| Syarat | Status |
+|---|---|
+| Kode sumber lengkap | ✅ `apps/` + `packages/shared/` (TypeScript penuh, build lolos) |
+| Aplikasi dapat dijalankan | ✅ Dockerfile + docker-compose, atau `npm run build && npm start` |
+| Dokumentasi §6.3 | ✅ README ini (nama, masalah, fitur, MAGMA, teknologi, instalasi) |
+| Repositori daring | ✅ disertakan saat pengumpulan |
+| Video demo | ✅ `demo-out/` (HP & desktop, VO) |
+| Daftar komponen + versi + lisensi | ✅ §7 (100% open source permissive) |
+
+**Ketentuan Teknis**
+
+| Syarat | Status |
+|---|---|
+| §2 Kredensial server-side, `.env.example` | ✅ + riwayat git dibersihkan dari kredensial (filter-repo) |
+| §3 Batas pakai API | ✅ polling 60 d ≥3 d; login ≤1/jam (token di-cache) |
+| §5 Tidak uji penetrasi | ✅ hanya endpoint terdokumentasi, GET/POST utama |
+| §7 Keamanan karya | ✅ HTTPS tunnel; input divalidasi Zod; admin wajib token; `npm audit` = 0 kerentanan (`docs/`) |
+| §8 Akurasi & atribusi | ✅ "MAGMA Indonesia, PVMBG" + waktu + "bukan kanal resmi"; status tak diubah-ubah |
+| §9 Asisten AI | ✅ §10 (Groq, ElevenLabs, asisten koding) |
+| §10 Komponen open source | ✅ §7 daftar + alternatif tiap layanan eksternal |
+
+## 18. Keberlanjutan
 
 - Arsitektur monolit portabel (satu proses Node + satu file SQLite) — dapat
   dipindahkan ke VPS/edge mana pun, atau dipisah menjadi microservices.
