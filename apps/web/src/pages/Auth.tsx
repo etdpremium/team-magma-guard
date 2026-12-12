@@ -161,7 +161,7 @@ export default function Auth() {
             </div>
           )}
           {info && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm mb-4">
+            <div className="flex items-start gap-2 p-3 rounded-lg bg-orange-50 border border-orange-200 text-orange-700 text-sm mb-4">
               <Icon name="check" size={16} className="mt-0.5 shrink-0" />
               <span>{info}</span>
             </div>

@@ -44,7 +44,7 @@ export default function Admin() {
     return (
       <div className="min-h-full grid place-items-center bg-slate-100 text-slate-900">
         <form onSubmit={login} className="w-full max-w-sm p-8">
-          <span className="grid place-items-center w-12 h-12 mb-5 rounded-xl bg-white shadow-sm border border-slate-200 text-orange-700">
+          <span className="grid place-items-center w-12 h-12 mb-5 rounded-xl bg-orange-600 shadow-sm text-white">
             <Icon name="shield" size={26} />
           </span>
           <h1 className="text-2xl font-bold mb-1">Command Center</h1>
@@ -219,7 +219,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
             </span>
             <div className="min-w-0">
               <h1 className="text-base md:text-lg font-bold leading-tight truncate">MAGMA-Guard Command Center</h1>
-              <p className="hidden md:block text-[11px] text-slate-500">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
+              <p className="text-[11px] text-slate-500 truncate">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 md:gap-3 text-xs text-slate-500 flex-wrap justify-end">
@@ -227,7 +227,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
                   state.dataSource.live
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    ? 'bg-orange-50 text-orange-700 border border-orange-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
                 title={
@@ -238,28 +238,20 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               >
                 <span
                   className={`inline-block w-2 h-2 rounded-full ${
-                    state.dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                    state.dataSource.live ? 'bg-orange-500 animate-pulse' : 'bg-amber-500'
                   }`}
                 />
                 {state.dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium border ${
-                mode === 'realtime'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-violet-50 text-violet-700 border-violet-200'
-              }`}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium border bg-orange-50 text-orange-700 border-orange-200"
             >
-              <span
-                className={`inline-block w-2 h-2 rounded-full ${
-                  mode === 'realtime' ? 'bg-emerald-500 animate-pulse' : 'bg-violet-500'
-                }`}
-              />
+              <span className="inline-block w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
               {mode === 'realtime' ? 'MODE REALTIME' : 'MODE SKENARIO'}
             </span>
             <span className="hidden md:inline-flex items-center gap-1.5">
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="inline-block w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
               {state.subscribers.admin} admin · {state.subscribers.pantau} warga terhubung
             </span>
             <ExportMenu />
@@ -332,14 +324,14 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           {/* Mode REALTIME */}
           <div
             className={`rounded-lg border p-3.5 mb-3 transition ${
-              mode === 'realtime' ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'
+              mode === 'realtime' ? 'bg-orange-50 border-orange-300' : 'bg-slate-50 border-slate-200'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
                   className={`grid place-items-center w-8 h-8 rounded-lg text-white shrink-0 ${
-                    mode === 'realtime' ? 'bg-emerald-600' : 'bg-slate-400'
+                    mode === 'realtime' ? 'bg-orange-600' : 'bg-slate-400'
                   }`}
                 >
                   <Icon name="globe" size={16} />
@@ -347,7 +339,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 <div>
                   <div className="font-bold text-sm text-slate-800 flex items-center gap-2">
                     Tes Status Realtime
-                    {mode === 'realtime' && <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">AKTIF</span>}
+                    {mode === 'realtime' && <span className="text-[9px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">AKTIF</span>}
                   </div>
                   <div className="text-[11px] text-slate-500">Data status langsung dari MAGMA API</div>
                 </div>
@@ -361,7 +353,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                   onClick={() => realtimeTest(v.code)}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs transition ${
                     mode === 'realtime'
-                      ? 'bg-white border-emerald-200 hover:border-emerald-400'
+                      ? 'bg-white border-orange-200 hover:border-orange-400'
                       : 'bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed'
                   }`}
                   title={mode === 'realtime' ? `Tes notifikasi realtime ${v.name}` : 'Aktifkan mode realtime dulu'}
@@ -398,14 +390,14 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           {/* Mode SKENARIO TES */}
           <div
             className={`rounded-lg border p-3.5 mb-3 transition ${
-              mode === 'simulasi' ? 'bg-violet-50 border-violet-300' : 'bg-slate-50 border-slate-200'
+              mode === 'simulasi' ? 'bg-orange-50 border-orange-300' : 'bg-slate-50 border-slate-200'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
                   className={`grid place-items-center w-8 h-8 rounded-lg text-white shrink-0 ${
-                    mode === 'simulasi' ? 'bg-violet-600' : 'bg-slate-400'
+                    mode === 'simulasi' ? 'bg-orange-600' : 'bg-slate-400'
                   }`}
                 >
                   <Icon name="alert" size={16} />
@@ -413,7 +405,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                 <div>
                   <div className="font-bold text-sm text-slate-800 flex items-center gap-2">
                     Tes Status Saat Erupsi
-                    {mode === 'simulasi' && <span className="text-[9px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">AKTIF</span>}
+                    {mode === 'simulasi' && <span className="text-[9px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">AKTIF</span>}
                   </div>
                   <div className="text-[11px] text-slate-500">Simulasi kondisi erupsi</div>
                 </div>
@@ -425,7 +417,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
                   key={`sim-${v.code}`}
                   className={`p-2.5 rounded-md border text-xs transition ${
                     mode === 'simulasi'
-                      ? 'bg-white border-violet-200'
+                      ? 'bg-white border-orange-200'
                       : 'bg-slate-100 border-slate-200 opacity-60'
                   }`}
                 >
@@ -463,14 +455,14 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
             <button
               disabled={busy || mode === 'realtime'}
               onClick={() => setRuntimeMode('realtime')}
-              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
             >
               Mode Realtime
             </button>
             <button
               disabled={busy || mode === 'simulasi'}
               onClick={() => setRuntimeMode('simulasi')}
-              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="flex-1 px-3 py-2 rounded-lg text-xs font-bold text-white bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
             >
               Mode Skenario Erupsi
             </button>

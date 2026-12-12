@@ -88,7 +88,7 @@ export default function Evakuasi() {
       <header className="shrink-0 border-b border-slate-200 px-4 md:px-6 py-3 bg-white shadow-sm">
         <div className="mx-auto max-w-4xl flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid place-items-center w-10 h-10 rounded-lg bg-red-600 text-white">
+            <span className="grid place-items-center w-10 h-10 rounded-lg bg-orange-600 text-white">
               <Icon name="alert" size={22} />
             </span>
             <div>
@@ -231,7 +231,7 @@ export default function Evakuasi() {
                     href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm hover:bg-emerald-100 transition"
+                    className="block p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-sm hover:bg-orange-100 transition"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-sm font-medium text-slate-800 min-w-0">
@@ -288,7 +288,7 @@ function Missing({ message = 'Token tidak ditemukan' }: { message?: string }) {
   return (
     <div className="min-h-full grid place-items-center bg-slate-50">
       <div className="text-center max-w-sm px-5">
-        <span className="grid place-items-center w-14 h-14 mx-auto mb-4 rounded-2xl bg-slate-100 text-slate-400">
+        <span className="grid place-items-center w-14 h-14 mx-auto mb-4 rounded-2xl bg-orange-100 text-orange-500">
           <Icon name="alert" size={28} />
         </span>
         <div className="text-slate-700 font-semibold mb-2 text-lg">{message}</div>

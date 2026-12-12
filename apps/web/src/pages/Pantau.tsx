@@ -110,11 +110,11 @@ function WargaDashboard({
           onClick={() => setPopupDismissed(true)}
         >
           <div
-            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-amber-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
+            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-orange-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-amber-100 text-amber-700 shrink-0">
+              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-orange-100 text-orange-700 shrink-0">
                 <Icon name="alert" size={18} />
               </span>
               <div className="min-w-0">
@@ -142,11 +142,11 @@ function WargaDashboard({
           onClick={() => setPopupDismissed(true)}
         >
           <div
-            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-emerald-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
+            className="sm:max-w-sm w-full bg-white sm:rounded-2xl rounded-xl sm:shadow-2xl shadow-lg border border-orange-200 sm:p-5 p-3 flex items-center gap-2.5 sm:block"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+              <span className="grid place-items-center w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl bg-orange-100 text-orange-700 shrink-0">
                 <Icon name="check" size={18} />
               </span>
               <div className="min-w-0">
@@ -174,8 +174,8 @@ function WargaDashboard({
               <Icon name="volcano" size={22} />
             </span>
             <div>
-              <h1 className="text-lg font-bold leading-tight text-slate-900">Team MAGMA Guard</h1>
-              <p className="text-[11px] text-slate-500">Himbauan dini otomatis dari MAGMA</p>
+              <h1 className="text-lg font-bold leading-tight text-slate-900">MAGMA-Guard</h1>
+              <p className="text-[11px] text-slate-500">Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
             </div>
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
@@ -183,21 +183,21 @@ function WargaDashboard({
               <span
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium ${
                   dataSource.live
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    ? 'bg-orange-50 text-orange-700 border border-orange-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
                 title={dataSource.lastFetchedAt ? `Data diambil ${new Date(dataSource.lastFetchedAt).toLocaleString('id-ID')} WIB` : 'Belum ada data'}
               >
-                <span className={`inline-block w-2 h-2 rounded-full ${dataSource.live ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                <span className={`inline-block w-2 h-2 rounded-full ${dataSource.live ? 'bg-orange-500 animate-pulse' : 'bg-amber-500'}`} />
                 {dataSource.live ? 'MAGMA LIVE' : 'MAGMA SNAPSHOT'}
               </span>
             )}
             {mode === 'simulasi' && (
               <span
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium bg-violet-50 text-violet-700 border border-violet-200"
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-medium bg-orange-50 text-orange-700 border border-orange-200"
                 title="Command Center sedang menjalankan skenario tes"
               >
-                <span className="inline-block w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
+                <span className="inline-block w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
                 SKENARIO TES
               </span>
             )}
@@ -212,7 +212,7 @@ function WargaDashboard({
                 sessionStorage.removeItem('mg-token');
                 window.location.href = '/';
               }}
-              className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-700 font-medium"
+              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700 font-medium"
             >
               <Icon name="logout" size={14} />
               Keluar
@@ -624,13 +624,13 @@ function MyVolcanoCard({ v, distKm }: { v: VolcanoView; distKm?: number | null }
 function ActiveAlertView({ mine }: { mine: VolcanoView | null }) {
   if (!mine || mine.stage === 'NORMAL') {
     return (
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 flex items-start gap-2.5">
-        <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+      <div className="rounded-lg border border-orange-200 bg-orange-50 p-3.5 flex items-start gap-2.5">
+        <span className="grid place-items-center w-8 h-8 rounded-lg bg-orange-100 text-orange-700 shrink-0">
           <Icon name="check" size={17} />
         </span>
         <div>
-          <div className="font-semibold text-emerald-900 text-sm">Kondisi normal</div>
-          <div className="text-xs text-emerald-700 mt-0.5">
+          <div className="font-semibold text-orange-900 text-sm">Kondisi normal</div>
+          <div className="text-xs text-orange-700 mt-0.5">
             {mine ? `${mine.name}: belum ada himbauan aktif. Halaman ini diperbarui otomatis dari MAGMA.` : 'Belum ada gunung terpantau.'}
           </div>
         </div>
