@@ -515,10 +515,10 @@ function SituationMap({
     });
   }
 
+  // Urutan: sektor abu dulu, LALU radius bahaya di atasnya — zona larangan
+  // (merah, semantik PVMBG) harus terlihat menutupi sektor abu di bawahnya.
+  // Warna merah hanya untuk zona; ikon kawah tetap mengikuti tahap (sc).
   const polys: MapPoly[] = [];
-  if (hasRadius) {
-    polys.push({ id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: sc, fillOpacity: 0.12, weight: 1 });
-  }
   if (mine.wind && sectorReachKm > 0) {
     polys.push({
       id: 'ash',
@@ -529,9 +529,12 @@ function SituationMap({
       weight: 1,
     });
   }
+  if (hasRadius) {
+    polys.push({ id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 });
+  }
 
   const legend: LegendItem[] = [];
-  if (hasRadius) legend.push({ color: sc, label: `Radius bahaya ${dangerKm} km` });
+  if (hasRadius) legend.push({ color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` });
   if (mine.wind && sectorReachKm > 0) {
     legend.push({ color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' });
   }

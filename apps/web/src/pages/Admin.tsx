@@ -643,7 +643,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
     .map((v) => {
       const c = V_COORDS[v.code];
       if (!c) return null;
-      const color = v.stage === 'EVAKUASI' ? MAP_COLORS.danger : v.stage === 'SIAGA' ? '#f59e0b' : '#10b981';
+      const color = stageColor(v.stage);
       return {
         id: v.code,
         lng: c[0],
@@ -664,19 +664,16 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
     const [lng, lat] = c;
     // Radius & jangkauan abu dari data resmi MAGMA (parse VAR) — bukan angka tetap.
     // Bila teks tidak menyebut radius, lingkaran tidak digambar (tidak dikarang).
-    // Warna mengikuti tahap: merah hanya untuk EVAKUASI.
+    // Zona radius bahaya selalu MERAH ( zona larangan, semantik PVMBG) dan
+    // digambar DI ATAS sektor abu; ikon/status gunung tetap mengikuti tahap.
     const hasRadius = v.danger?.radiusKm != null;
     const radiusKm = v.danger?.radiusKm ?? 0;
-    const sc = stageColor(v.stage);
     const reachKm = v.danger?.sectors?.length
       ? Math.max(...v.danger.sectors.map((s) => s.reachKm))
       : hasRadius
         ? radiusKm * 2.2
         : 0;
     const list: MapPoly[] = [];
-    if (hasRadius) {
-      list.push({ id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: sc, fillOpacity: 0.14, weight: 1 });
-    }
     if (v.wind && reachKm > 0) {
       list.push({
         id: `${v.code}-ash`,
@@ -687,12 +684,15 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
         weight: 1,
       });
     }
+    if (hasRadius) {
+      list.push({ id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 });
+    }
     if (focused === v.code && hasRadius) {
       list.push({
         id: `${v.code}-focus`,
         kind: 'polygon',
         coords: circlePolygon({ lng, lat }, radiusKm + 2, 48),
-        color: '#22d3ee',
+        color: '#ea580c',
         fillOpacity: 0,
         weight: 2,
         dashArray: '5 4',
@@ -702,7 +702,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
   });
 
   const legend: LegendItem[] = [
-    { color: stageColor(pantau.some((v) => v.stage === 'EVAKUASI') ? 'EVAKUASI' : pantau.some((v) => v.stage === 'SIAGA') ? 'SIAGA' : 'NORMAL'), label: 'Radius bahaya (data VAR MAGMA, warna = tahap)' },
+    { color: MAP_COLORS.danger, label: 'Radius bahaya (data VAR MAGMA)' },
     { color: MAP_COLORS.ash, label: 'Sektor hujan abu', shape: 'square' },
     { color: '#f59e0b', label: 'Status Siaga' },
     { color: '#10b981', label: 'Normal' },
