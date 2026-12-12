@@ -6,9 +6,10 @@ import { MAP_COLORS, stageColor } from '../lib/mapStyle.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
 import Icon from '../components/Icon.js';
 
-// ArcGIS-style dashboard palette
-const OPS = '#ea580c'; // brand oranye MAGMA
-const OPS_DARK = '#c2410c';
+// Brand oranye MAGMA — satu palet untuk seluruh dashboard admin (ikon, tombol,
+// tab aktif). Versi sebelumnya memakai #c2410c (oranye tua/coklat) yang terlihat
+// tidak konsisten dengan brand halaman warga.
+const OPS = '#ea580c';
 
 export default function Admin() {
   const [authed, setAuthed] = useState(false);
@@ -70,7 +71,7 @@ export default function Admin() {
           <button
             type="submit"
             className="w-full px-6 py-3 rounded-lg font-semibold transition text-white shadow-sm"
-            style={{ backgroundColor: OPS_DARK }}
+            style={{ backgroundColor: OPS }}
           >
             Masuk
           </button>
@@ -213,7 +214,7 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           <div className="flex items-center gap-2 md:gap-3 min-w-0">
             <span
               className="grid place-items-center w-9 h-9 md:w-10 md:h-10 rounded-lg text-white shrink-0"
-              style={{ backgroundColor: OPS_DARK }}
+              style={{ backgroundColor: OPS }}
             >
               <Icon name="volcano" size={20} />
             </span>
@@ -265,28 +266,38 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
 
       {/* Counter bar — KARTU STATIK BERBINGKAI: nilai di atas, label di bawah.
           HP 4-kolom (2 baris), desktop 8-kolom sama lebar; angka tabular-nums
-          rata kiri — presisi, selalu update live via SSE. */}
+          rata kiri — presisi, selalu update live via SSE.
+          Warna = sinyal status, bukan dekorasi: kartu dengan angka 0 tetap
+          netral (putih); kartu aktif menyala sesuai semantik tetap —
+          amber=Siaga, merah=Evakuasi, oranye=brand MAGMA, hijau=sukses. */}
       <div className="shrink-0 grid grid-cols-4 lg:grid-cols-8 gap-1.5 lg:gap-2 p-2 bg-slate-100 border-b border-slate-200">
         {([
-          ['Gunung Api', pantau.length],
-          ['Siaga', siagaCount],
-          ['Evakuasi', evakuasiCount],
-          ['VEN', venCount],
-          ['Warga', state.residents.length],
-          ['Terkirim', sentCount],
-          ['Posko', state.poskoCount ?? 0],
-          ['Simulasi', simCount],
-        ] as const).map(([label, n]) => (
-          <div
-            key={String(label)}
-            className="min-w-0 flex flex-col gap-0.5 px-2 lg:px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm"
-          >
-            <span className="font-bold tabular-nums text-slate-900 text-base leading-none truncate">
-              {n}
-            </span>
-            <span className="text-slate-500 font-medium text-[10px] leading-tight truncate">{label}</span>
-          </div>
-        ))}
+          // [label, nilai, ikon, kelas saat n > 0 (aktif), kelas saat n = 0]
+          ['Gunung Api', pantau.length, 'volcano', 'border-orange-200 bg-orange-50 text-orange-700', ''],
+          ['Siaga', siagaCount, 'alert', 'border-amber-200 bg-amber-50 text-amber-700', ''],
+          ['Evakuasi', evakuasiCount, 'route', 'border-red-200 bg-red-50 text-red-700', ''],
+          ['VEN', venCount, 'activity', 'border-orange-200 bg-orange-50 text-orange-700', ''],
+          ['Warga', state.residents.length, 'users', 'border-orange-200 bg-orange-50 text-orange-700', ''],
+          ['Terkirim', sentCount, 'send', 'border-emerald-200 bg-emerald-50 text-emerald-700', ''],
+          ['Posko', state.poskoCount ?? 0, 'shield', 'border-orange-200 bg-orange-50 text-orange-700', ''],
+          ['Simulasi', simCount, 'radio', 'border-slate-300 bg-slate-100 text-slate-600', ''],
+        ] as const).map(([label, n, icon, on, off]) => {
+          const cls = n > 0 ? on : off;
+          return (
+            <div
+              key={String(label)}
+              className={`min-w-0 flex flex-col gap-0.5 px-2 lg:px-3 py-1.5 bg-white border rounded-lg shadow-sm transition-colors ${cls}`}
+            >
+              <span className="flex items-center gap-1 font-bold tabular-nums text-base leading-none">
+                <Icon name={icon} size={12} className={`${n > 0 ? '' : 'text-slate-400'} shrink-0`} />
+                <span className="truncate">{n}</span>
+              </span>
+              <span className={`font-medium text-[10px] leading-tight truncate ${n > 0 ? 'text-slate-600' : 'text-slate-500'}`}>
+                {label}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       {/* Tab panel khusus mobile — konsep satu layar tanpa scroll vertikal */}
@@ -799,7 +810,7 @@ function AlertList({
                     <div className="rounded-md bg-white border border-slate-200 p-3 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Detail {v.name}</span>
-                        <span className="text-[10px] font-bold tabular-nums" style={{ color: OPS_DARK }}>
+                        <span className="text-[10px] font-bold tabular-nums" style={{ color: OPS }}>
                           Indikator {v.indexScore}/100
                         </span>
                       </div>
@@ -876,7 +887,7 @@ function AlertList({
                   <span className="text-slate-700 font-mono truncate">{fmtResident(String(n.resident_id))}</span>
                   <span
                     className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-                    style={{ background: `${OPS}1a`, color: OPS_DARK }}
+                    style={{ background: `${OPS}1a`, color: OPS }}
                   >
                     {String(n.stage)}
                   </span>
@@ -979,7 +990,7 @@ function PanelTitle({
   return (
     <div
       className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-3 py-2 rounded-md mb-3 ${className}`}
-      style={{ backgroundColor: `${OPS}18`, color: OPS_DARK }}
+      style={{ backgroundColor: `${OPS}18`, color: OPS }}
     >
       <Icon name={icon} size={14} />
       {children}

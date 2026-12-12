@@ -193,6 +193,16 @@ export default function Evakuasi() {
                     ` · sektor abu ${data.danger.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')}`}
                 </div>
               )}
+              {/* Aksi utama: buka navigasi ke posko di peta warga (Google Maps) */}
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${route.tea.lat},${route.tea.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 text-white text-sm font-semibold hover:bg-orange-500 transition shadow-sm"
+              >
+                <Icon name="route" size={16} />
+                Buka rute di Google Maps
+              </a>
               {/* Penanggung jawab posko — nomor yang dapat dihubungi admin untuk verifikasi */}
               <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
@@ -226,24 +236,32 @@ export default function Evakuasi() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {posko!.safe.map((p) => (
-                  <a
+                  // Bukan <a> luar yang membungkus <a> tel: — anchor bersarang
+                  // dilarang HTML & memutus link peta. Nama posko = link peta,
+                  // telepon PJ = anchor terpisah di bawah.
+                  <div
                     key={p.id}
-                    href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-sm hover:bg-orange-100 transition"
+                    className="p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-sm"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-sm font-medium text-slate-800 min-w-0">
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 rounded -mx-1 px-1 py-0.5 hover:bg-orange-100 active:bg-orange-100 transition"
+                    >
+                      <span className="flex items-center gap-2 text-sm font-semibold text-slate-800 min-w-0">
                         <span className="shrink-0" style={{ color: MAP_COLORS.tea }}>⌂</span>
                         <span className="truncate">{p.name}</span>
                       </span>
-                      {p.capacity > 0 && (
-                        <span className="shrink-0 text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5">
-                          kap. {p.capacity}
-                        </span>
-                      )}
-                    </div>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {p.capacity > 0 && (
+                          <span className="text-[10px] text-slate-500 bg-white border border-slate-200 rounded px-1.5 py-0.5">
+                            kap. {p.capacity}
+                          </span>
+                        )}
+                        <Icon name="route" size={12} className="text-orange-600" />
+                      </span>
+                    </a>
                     {p.pic && (
                       <div className="text-[11px] text-slate-600 mt-1 flex items-center gap-1.5">
                         <Icon name="users" size={10} />
@@ -251,10 +269,9 @@ export default function Evakuasi() {
                       </div>
                     )}
                     {p.picPhone && (
-                      <div className="mt-1 flex items-center gap-1.5">
+                      <div className="mt-1">
                         <a
                           href={`tel:${p.picPhone.replace(/[^0-9+]/g, '')}`}
-                          onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-orange-700 hover:underline"
                         >
                           <Icon name="phone" size={10} />
@@ -262,7 +279,7 @@ export default function Evakuasi() {
                         </a>
                       </div>
                     )}
-                  </a>
+                  </div>
                 ))}
               </div>
             </div>

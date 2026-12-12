@@ -127,7 +127,7 @@ Buka `http://localhost:3000`:
 - **`/evakuasi/<token>`** — peta & rute evakuasi personal (wind-aware)
 - **`/admin`** — Command Center BPBD (password: `ADMIN_PASSWORD` di `.env`)
 
-**Login demo**: nomor WhatsApp `62895404875251` (muhammad wafiq zulfani naim, terpantau Merapi).
+**Login demo**: nomor WhatsApp `62895404875251` (Bu Rina Uji, terpantau Merapi).
 **Admin demo**: `/admin` dengan password `magma-admin-2026`.
 
 > **Catatan saluran demo**: instance demo ini mengirim notifikasi melalui **bot
