@@ -486,6 +486,9 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
           <PanelTitle icon="route" className="mt-6">
             Posko &amp; Warga Terdaftar
           </PanelTitle>
+          <div className="text-[10px] text-slate-400 px-1 leading-tight">
+            Data posko: referensi BPBD — bukan dari MAGMA (tidak ada API posko).
+          </div>
           <div className="space-y-1.5 text-xs">
             {state.residents.slice(0, 6).map((r) => (
               <Link

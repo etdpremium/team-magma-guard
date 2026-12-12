@@ -353,6 +353,10 @@ function WargaDashboard({
             Posko Pengungsian
           </PanelTitle>
           <div className="px-4 space-y-2">
+            <div className="text-[10px] text-slate-400 px-1 leading-tight">
+              Data posko adalah referensi infrastruktur pengungsian (BPBD), bukan dari MAGMA —
+              MAGMA tidak menyediakan API posko.
+            </div>
             {(teas ?? []).length === 0 && (
               <div className="text-xs text-slate-400 px-1">Belum ada posko aktif untuk wilayah Anda.</div>
             )}
@@ -534,7 +538,7 @@ function SituationMap({
     legend.push({ color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' });
   }
   legend.push(
-    { color: MAP_COLORS.tea, label: 'Posko pengungsian' },
+    { color: MAP_COLORS.tea, label: 'Posko pengungsian (referensi BPBD)' },
     { color: '#0284c7', label: 'Rumah Anda' },
   );
 
