@@ -529,10 +529,12 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
         >
           <div className="flex border-b border-slate-200 shrink-0">
             <TabBtn active={tab === 'hazard'} onClick={() => setTab('hazard')} icon="alert">
-              Peringatan Aktif
+              <span className="hidden sm:inline">Peringatan Aktif</span>
+              <span className="sm:hidden">Peringatan</span>
             </TabBtn>
             <TabBtn active={tab === 'delivery'} onClick={() => setTab('delivery')} icon="send">
-              Riwayat Pengiriman
+              <span className="hidden sm:inline">Riwayat Pengiriman</span>
+              <span className="sm:hidden">Riwayat</span>
             </TabBtn>
           </div>
           <div className="flex-1 overflow-y-auto p-4">
@@ -632,36 +634,32 @@ function ExportMenu() {
 
 /* ---------------- center map ---------------- */
 
-const V_COORDS: Record<string, [number, number]> = {
-  SMR: [112.92, -8.108],
-  MER: [110.4463, -7.5421],
-  AWU: [125.448, 3.687],
-};
-
 function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: string | null }) {
+  // Koordinat langsung dari data gunung (disinkron dari MAGMA setiap poll) —
+  // bukan angka statik registry.
+  const markerFor = (v: VolcanoView): MapMarker | null => {
+    if (v.lat == null || v.lng == null) return null;
+    const color = stageColor(v.stage);
+    return {
+      id: v.code,
+      lng: v.lng,
+      lat: v.lat,
+      color,
+      label: v.name,
+      icon: '▲',
+      onClick: () => {
+        window.dispatchEvent(new CustomEvent('mg-focus', { detail: v.code }));
+      },
+    } as MapMarker;
+  };
   const markers: MapMarker[] = pantau
-    .map((v) => {
-      const c = V_COORDS[v.code];
-      if (!c) return null;
-      const color = stageColor(v.stage);
-      return {
-        id: v.code,
-        lng: c[0],
-        lat: c[1],
-        color,
-        label: v.name,
-        icon: '▲',
-        onClick: () => {
-          window.dispatchEvent(new CustomEvent('mg-focus', { detail: v.code }));
-        },
-      } as MapMarker;
-    })
+    .map(markerFor)
     .filter((x): x is MapMarker => x !== null);
 
   const polys: MapPoly[] = pantau.flatMap((v) => {
-    const c = V_COORDS[v.code];
-    if (!c) return [];
-    const [lng, lat] = c;
+    if (v.lat == null || v.lng == null) return [];
+    const lng = v.lng;
+    const lat = v.lat;
     // Radius & jangkauan abu dari data resmi MAGMA (parse VAR) — bukan angka tetap.
     // Bila teks tidak menyebut radius, lingkaran tidak digambar (tidak dikarang).
     // Zona radius bahaya selalu MERAH ( zona larangan, semantik PVMBG) dan
@@ -709,7 +707,9 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
   ];
 
   const focusV = focused ? pantau.find((v) => v.code === focused) : null;
-  const center: [number, number] = focusV && V_COORDS[focusV.code] ? V_COORDS[focusV.code] : [111.68, -7.82];
+  // Pusat peta: gunung fokus (koordinat MAGMA) atau pusat geografis default.
+  const center: [number, number] =
+    focusV && focusV.lat != null && focusV.lng != null ? [focusV.lng, focusV.lat] : [111.68, -7.82];
 
   return (
     <div className="relative h-full">
@@ -895,24 +895,68 @@ function AlertList({
 
 function DeliveryList({ log }: { log: AdminState['deliveryLog'] }) {
   if (log.length === 0) return <EmptyState icon="inbox" text="Belum ada pengiriman." />;
+
+  // Kelompokkan baris log per notifikasi (satu penekanan tombol = satu grup
+  // yang berisi tepat 2 pesan: teks Bahasa Indonesia + voice bahasa daerah).
+  const groups = new Map<string, { rows: typeof log; resident: string | null; stage: string | null; at: string }>();
+  for (const row of log) {
+    const nid = String(row.notification_id);
+    const g = groups.get(nid);
+    if (g) {
+      g.rows.push(row);
+    } else {
+      groups.set(nid, {
+        rows: [row],
+        resident: row.resident_name ? String(row.resident_name) : null,
+        stage: row.stage ? String(row.stage) : null,
+        at: String(row.at),
+      });
+    }
+  }
+
+  const stageCls: Record<string, string> = {
+    SIAGA: 'bg-amber-100 text-amber-700',
+    EVAKUASI: 'bg-red-100 text-red-700',
+    ALL_CLEAR: 'bg-emerald-100 text-emerald-700',
+  };
+
   return (
-    <div className="space-y-1.5">
-      {log.map((row, i) => (
-        <div
-          key={i}
-          className="py-2.5 px-3 rounded-md bg-slate-50 border border-slate-200 text-sm flex justify-between gap-3 items-start"
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <DeliveryBadge status={String(row.status)} />
-              <span className="text-slate-500 text-xs">{String(row.provider)}</span>
-            </div>
-            {row.error ? (
-              <div className="text-red-400 text-xs mt-1 truncate">{String(row.error).slice(0, 80)}</div>
-            ) : null}
+    <div className="space-y-2.5">
+      {[...groups.entries()].map(([nid, g]) => (
+        <div key={nid} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="flex items-center gap-2 px-3 py-2 bg-slate-50/80 border-b border-slate-100 flex-wrap">
+            <span className="text-xs font-bold text-slate-800 truncate">{g.resident ?? 'Warga'}</span>
+            {g.stage && (
+              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wide ${stageCls[g.stage] ?? 'bg-slate-100 text-slate-600'}`}>
+                {g.stage.replace('ALL_CLEAR', 'AMAN')}
+              </span>
+            )}
+            <span className="text-slate-400 text-[10px] tabular-nums ml-auto">
+              {g.at.replace('T', ' ').slice(0, 16)}
+            </span>
           </div>
-          <div className="text-slate-400 text-xs tabular-nums shrink-0">
-            {String(row.at).replace('T', ' ').slice(0, 16)}
+          <div className="divide-y divide-slate-100">
+            {g.rows
+              .slice()
+              .sort((a, b) => String(a.kind).localeCompare(String(b.kind)))
+              .map((row, i) => {
+                const kind = String(row.kind ?? 'teks');
+                const isVoice = kind === 'voice';
+                return (
+                  <div key={i} className="flex items-center gap-2 px-3 py-2">
+                    <Icon name={isVoice ? 'play' : 'message'} size={13} className={isVoice ? 'text-orange-600' : 'text-slate-400'} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-semibold text-slate-700">
+                        {isVoice ? 'Voice note (bahasa daerah)' : 'Teks (Bahasa Indonesia)'}
+                      </div>
+                      {row.error ? (
+                        <div className="text-red-400 text-[10px] truncate">{String(row.error).slice(0, 60)}</div>
+                      ) : null}
+                    </div>
+                    <DeliveryBadge status={String(row.status)} />
+                  </div>
+                );
+              })}
           </div>
         </div>
       ))}
@@ -956,7 +1000,7 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wider transition border-b-2 ${
+      className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-bold uppercase tracking-wider transition border-b-2 whitespace-nowrap overflow-hidden ${
         active ? 'text-orange-700' : 'text-slate-400 border-transparent hover:text-slate-600'
       }`}
       style={active ? { borderColor: OPS } : undefined}
@@ -994,13 +1038,17 @@ function AlertRow({ label, value }: { label: string; value: string }) {
 function DeliveryBadge({ status }: { status: string }) {
   const ok = status === 'sent' || status === 'delivered';
   const sim = status === 'simulated';
+  const pending = status === 'pending';
   const cls = ok
     ? 'bg-emerald-100 text-emerald-700'
     : sim
       ? 'bg-amber-100 text-amber-700'
-      : 'bg-red-100 text-red-700';
+      : pending
+        ? 'bg-sky-100 text-sky-700'
+        : 'bg-red-100 text-red-700';
+  const label = pending ? 'PENDING' : status.toUpperCase();
   return (
-    <span className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide ${cls}`}>{status.toUpperCase()}</span>
+    <span className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide ${cls}`}>{label}</span>
   );
 }
 

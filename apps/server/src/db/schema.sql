@@ -103,9 +103,12 @@ CREATE TABLE IF NOT EXISTS delivery_log (
   provider_message_id TEXT,
   status TEXT NOT NULL,
   error TEXT,
+  kind TEXT NOT NULL DEFAULT 'teks',
   at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_delivery_notif ON delivery_log(notification_id);
+-- Kolom `kind` ('teks' | 'voice') ditambahkan ke DB yang sudah ada.
+-- ALTER ini idempoten: gagal diam-diam bila kolom sudah ada.
 
 -- ============ readiness checklist ============
 CREATE TABLE IF NOT EXISTS readiness_item (

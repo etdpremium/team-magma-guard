@@ -154,8 +154,21 @@ export class Dispatcher {
           sent++;
           if (n.voice_url) {
             // Voice note follows the text (Rule R7: text first, voice second).
+            // Hasil voice dicatat di log pengiriman (pending → terkirim/gagal).
             const voiceUrl = n.voice_url.startsWith('http') ? n.voice_url : `${this.cfg.publicBaseUrl}${n.voice_url}`;
-            await this.channel.sendAudio(resident.phone, voiceUrl).catch(() => null);
+            const voice = await this.channel.sendAudio(resident.phone, voiceUrl).catch((err: unknown) => ({
+              ok: false,
+              messageId: null,
+              error: err instanceof Error ? err.message : String(err),
+              simulated: false,
+            }));
+            this.repo.markVoiceDelivery(
+              n,
+              voice.ok ? (voice.simulated ? 'simulated' : 'sent') : 'failed',
+              voice.ok ? null : voice.error,
+              voice.messageId,
+              this.channelName,
+            );
           }
         } else {
           this.repo.failNotification(n, result.error ?? 'unknown', this.channelName);

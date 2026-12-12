@@ -83,6 +83,12 @@ export class Repo {
   // --- schema lifecycle ---
   migrate(schemaSql: string): void {
     this.db.exec(schemaSql);
+    // SKU lama: tambahkan kolom kind bila belum ada (idempoten).
+    try {
+      this.db.exec(`ALTER TABLE delivery_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'teks'`);
+    } catch {
+      /* kolum sudah ada */
+    }
   }
 
   // --- volcanoes ---
@@ -217,6 +223,19 @@ export class Repo {
        VALUES (?,?,?,?,?,?)`,
       n.id, n.event_id, n.resident_id, n.stage, n.text, n.voice_url,
     );
+    // Setiap notifikasi terdiri dari tepat 2 pesan: teks Bahasa Indonesia +
+    // voice note bahasa daerah. Keduanya dicatat sebagai PENDING saat antri
+    // agar admin bisa memantau: pending → terkirim/gagal per pesan.
+    this.db.run(
+      `INSERT INTO delivery_log (id,notification_id,provider,status,kind) VALUES (?,?,?,?,?)`,
+      cryptoRandom(), n.id, 'telegram', 'pending', 'teks',
+    );
+    if (n.voice_url) {
+      this.db.run(
+        `INSERT INTO delivery_log (id,notification_id,provider,status,kind) VALUES (?,?,?,?,?)`,
+        cryptoRandom(), n.id, 'telegram', 'pending', 'voice',
+      );
+    }
   }
   pendingNotifications(): AlertNotificationRow[] {
     return this.db.all<AlertNotificationRow>(
@@ -224,6 +243,28 @@ export class Repo {
        ORDER BY created_at LIMIT 100`,
       new Date().toISOString(),
     );
+  }
+  /** Update baris log untuk pesan TEKS (pending → terkirim/gagal). */
+  private markDeliveryRow(
+    notificationId: string,
+    kind: 'teks' | 'voice',
+    status: string,
+    provider: string,
+    providerMsgId: string | null,
+    error: string | null,
+  ): void {
+    const now = new Date().toISOString();
+    const upd = this.db.run(
+      `UPDATE delivery_log SET status = ?, provider = ?, provider_message_id = ?, error = ?, at = ?
+       WHERE notification_id = ? AND kind = ? AND status = 'pending'`,
+      status, provider, providerMsgId, error, now, notificationId, kind,
+    );
+    if (upd.changes === 0) {
+      this.db.run(
+        `INSERT INTO delivery_log (id,notification_id,provider,provider_message_id,status,error,kind,at) VALUES (?,?,?,?,?,?,?,?)`,
+        cryptoRandom(), notificationId, provider, providerMsgId, status, error, kind, now,
+      );
+    }
   }
   markNotification(
     n: AlertNotificationRow,
@@ -237,10 +278,17 @@ export class Repo {
       `UPDATE alert_notification SET status = ?, attempts = ?, sent_at = ?, next_try_at = ? WHERE id = ?`,
       status, n.attempts + 1, status === 'sent' ? now : n.sent_at, null, n.id,
     );
-    this.db.run(
-      `INSERT INTO delivery_log (id,notification_id,provider,provider_message_id,status,error) VALUES (?,?,?,?,?,?)`,
-      cryptoRandom(), n.id, provider, providerMsgId, status, error,
-    );
+    this.markDeliveryRow(n.id, 'teks', status, provider, providerMsgId, error);
+  }
+  /** Update baris log untuk pesan VOICE (pending → terkirim/gagal). */
+  markVoiceDelivery(
+    n: AlertNotificationRow,
+    status: string,
+    error: string | null,
+    providerMsgId: string | null,
+    provider = 'whatsapp',
+  ): void {
+    this.markDeliveryRow(n.id, 'voice', status, provider, providerMsgId, error);
   }
   failNotification(n: AlertNotificationRow, error: string, provider = 'whatsapp'): void {
     const backoffMin = Math.min(30, 2 ** n.attempts);
@@ -249,10 +297,7 @@ export class Repo {
       `UPDATE alert_notification SET status = 'queued', attempts = ?, next_try_at = ? WHERE id = ?`,
       n.attempts + 1, next, n.id,
     );
-    this.db.run(
-      `INSERT INTO delivery_log (id,notification_id,provider,provider_message_id,status,error) VALUES (?,?,?,?,?,?)`,
-      cryptoRandom(), n.id, provider, null, 'failed', error,
-    );
+    this.markDeliveryRow(n.id, 'teks', 'failed', provider, null, error);
   }
   notificationsForEvent(eventId: string): AlertNotificationRow[] {
     return this.db.all<AlertNotificationRow>(
@@ -264,9 +309,14 @@ export class Repo {
       `SELECT * FROM alert_notification ORDER BY created_at DESC LIMIT ?`, limit,
     );
   }
-  deliveryLog(limit = 100): { id: string; notification_id: string; provider: string; provider_message_id: string | null; status: string; error: string | null; at: string }[] {
+  deliveryLog(limit = 100): { id: string; notification_id: string; provider: string; provider_message_id: string | null; status: string; error: string | null; kind: string; at: string; resident_name: string | null; stage: string | null }[] {
     return this.db.all(
-      `SELECT * FROM delivery_log ORDER BY at DESC LIMIT ?`, limit,
+      `SELECT dl.*, r.name AS resident_name, an.stage
+       FROM delivery_log dl
+       LEFT JOIN alert_notification an ON an.id = dl.notification_id
+       LEFT JOIN resident r ON r.id = an.resident_id
+       ORDER BY dl.at DESC LIMIT ?`,
+      limit,
     );
   }
 
