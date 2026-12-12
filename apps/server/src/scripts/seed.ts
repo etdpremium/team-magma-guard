@@ -17,22 +17,11 @@ import { dirname } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Fictional demo residents: (name, phone, lat, lng, voiceLang)
-const SEMERU_RESIDENTS: [string, string, number, number, 'none' | 'jv' | 'su'][] = [
-  ['Pak Bambang Sutrisno', '6281234567001', -8.0956, 112.9612, 'jv'],
-  ['Bu Endang Wijayanti', '6281234567002', -8.0871, 112.9478, 'jv'],
-  ['Pak Slamet Riyadi', '6281234567003', -8.0634, 112.9901, 'jv'],
-  ['Bu Siti Aminah', '6281234567004', -8.1057, 112.9356, 'none'],
-  ['Pak Joko Widodo', '6281234567005', -8.0712, 112.9689, 'jv'],
-  ['Bu Wati Marlina', '6281234567006', -8.0801, 112.9231, 'su'],
-];
-
-const MERAPI_RESIDENTS: [string, string, number, number, 'none' | 'jv' | 'su'][] = [
-  ['Pak Harry Pramono', '6281234567011', -7.5903, 110.4463, 'jv'],
-  ['Bu Rina Saputri', '6281234567012', -7.6138, 110.4652, 'jv'],
-  ['Pak Dedi Kurniawan', '6281234567013', -7.5452, 110.4321, 'jv'],
-  ['Bu Ningsih Rahayu', '6281234567014', -7.6024, 110.4123, 'none'],
-  ['Pak Agus Santoso', '6281234567015', -7.5891, 110.4712, 'jv'],
+// Warga terdaftar untuk demo: persis 1 orang (data pendaftaran riil).
+// Id & token tetap agar tautan /pantau?t=… stabil antar re-seed.
+type ResidentSeed = [id: string, name: string, phone: string, lat: number, lng: number, voice: 'none' | 'jv' | 'su'];
+const DEMO_RESIDENTS: ResidentSeed[] = [
+  ['res-d516ba8d-7ba2-4523-88c1-d785287b7e11', 'muhammad wafiq zulfani naim', '62895404875251', -7.72048, 110.43814, 'jv'],
 ];
 
 // Posko: (id, nama, lat, lng, kapasitas, penanggung jawab, nomor kontak dinas)
@@ -77,11 +66,8 @@ async function main(): Promise<void> {
     repo.upsertTea({ id, name, volcano_code: 'MER', lat, lng, capacity: cap, occupied: 0, pic, pic_phone: picPhone });
   }
 
-  // residents
-  let n = 0;
-  const all = [...SEMERU_RESIDENTS.map((r) => ['SMR', ...r] as const), ...MERAPI_RESIDENTS.map((r) => ['MER', ...r] as const)];
-  for (const [code, name, phone, lat, lng, voice] of all) {
-    const id = `res-demo-${++n}`;
+  // residents — 1 warga terdaftar (data pendaftaran demo riil, Merapi, jv)
+  for (const [id, name, phone, lat, lng, voice] of DEMO_RESIDENTS) {
     repo.upsertResident({
       id,
       name,
@@ -89,8 +75,8 @@ async function main(): Promise<void> {
       lat,
       lng,
       voice_language: voice,
-      volcano_code: code,
-      token: `demo${n.toString().padStart(2, '0')}token`,
+      volcano_code: 'MER',
+      token: 'bbb7eebd0eb74ad2813a1f44a76f35884401f3a4',
       consent_at: new Date().toISOString(),
     });
   }
@@ -103,19 +89,15 @@ async function main(): Promise<void> {
     'Senter + baterai',
     'Radio kecil',
   ];
-  for (const code of ['SMR', 'MER']) {
-    for (const r of repo.residentsForVolcano(code)) {
-      for (const item of checklistItems) {
-        repo.setChecklist(r.id, item, (checklistItems.indexOf(item) + n) % 3 === 0);
-      }
-    }
+  for (const [id] of DEMO_RESIDENTS) {
+    checklistItems.forEach((item, i) => repo.setChecklist(id, item, i % 3 === 0));
   }
 
   console.log('✅ Seeded demo dataset:');
-  console.log(`   3 volcanoes, ${SEMERU_TEAS.length + MERAPI_TEAS.length} TEAs, ${all.length} residents`);
+  console.log(`   3 volcanoes, ${SEMERU_TEAS.length + MERAPI_TEAS.length} TEAs, ${DEMO_RESIDENTS.length} residents`);
   console.log('   demo resident links:');
-  for (let i = 1; i <= all.length; i++) {
-    console.log(`     /evakuasi/demo${i.toString().padStart(2, '0')}token`);
+  for (const [, name, phone, , , voice] of DEMO_RESIDENTS) {
+    console.log(`     ${name} (${phone}, ${voice}) -> /evakuasi/bbb7eebd0eb74ad2813a1f44a76f35884401f3a4`);
   }
   void tokenFor;
 }

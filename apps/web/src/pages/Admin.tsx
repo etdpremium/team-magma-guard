@@ -582,14 +582,17 @@ function ExportMenu() {
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full mt-1 z-50 w-60 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
+          <div className="fixed inset-0 z-[1500] bg-slate-900/30" onClick={() => setOpen(false)} />
+          {/* HP: bottom-sheet (tidak menumpang konten header/counter);
+              desktop: dropdown absolute di bawah tombol.
+              z-[2000] harus mengalahkan pane Leaflet (legenda/marker, z~400-1000). */}
+          <div className="fixed inset-x-0 bottom-0 z-[2000] mx-3 mb-3 rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mx-0 sm:mb-0 sm:mt-1 sm:w-60 sm:rounded-lg">
             <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 border-b border-slate-100">
               Unduh rangkuman dashboard
             </div>
             <button
               onClick={() => download('md')}
-              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700"
+              className="w-full text-left px-3 py-3 sm:py-2.5 hover:bg-orange-50 active:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700"
             >
               <Icon name="download" size={14} className="text-orange-700" />
               <span>
@@ -599,7 +602,7 @@ function ExportMenu() {
             </button>
             <button
               onClick={() => download('csv')}
-              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+              className="w-full text-left px-3 py-3 sm:py-2.5 hover:bg-orange-50 active:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
             >
               <Icon name="download" size={14} className="text-orange-700" />
               <span>
@@ -609,13 +612,19 @@ function ExportMenu() {
             </button>
             <button
               onClick={() => download('json')}
-              className="w-full text-left px-3 py-2.5 hover:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
+              className="w-full text-left px-3 py-3 sm:py-2.5 hover:bg-orange-50 active:bg-orange-50 flex items-center gap-2.5 text-sm text-slate-700 border-t border-slate-100"
             >
               <Icon name="download" size={14} className="text-orange-700" />
               <span>
                 Mentah (JSON)
                 <span className="block text-[11px] text-slate-400">Integrasi sistem lain</span>
               </span>
+            </button>
+            <button
+              onClick={() => setOpen(false)}
+              className="sm:hidden w-full px-3 py-3 border-t border-slate-100 text-center text-sm font-semibold text-slate-600 active:bg-slate-50"
+            >
+              Tutup
             </button>
           </div>
         </>
