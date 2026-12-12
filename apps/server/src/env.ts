@@ -38,6 +38,11 @@ export interface AppConfig {
 
 export type EnvLike = Record<string, string | undefined>;
 
+/** Bangkitkan kata sandi/rahasia acak (globalThis.crypto: Node 22 & Workers). */
+function randomPassword(): string {
+  return globalThis.crypto.randomUUID().replace(/-/g, '') + globalThis.crypto.randomUUID().replace(/-/g, '');
+}
+
 function str(env: EnvLike, key: string, fallback = ''): string {
   const v = env[key];
   return v === undefined ? fallback : v;
@@ -83,8 +88,11 @@ export function loadConfig(env: EnvLike): AppConfig {
       .map((s) => s.trim())
       .filter(Boolean),
     publicBaseUrl: str(env, 'PUBLIC_BASE_URL', 'http://localhost:3000'),
-    adminPassword: str(env, 'ADMIN_PASSWORD', 'magma-admin-2026'),
-    sessionSecret: str(env, 'SESSION_SECRET', 'dev-secret-change-me'),
+    // §7 Ketentuan Teknis: tidak ada kata sandi tetap di kode sumber. Bila
+    // ADMIN_PASSWORD/SESSION_SECRET tidak di-set, nilai dibangkitan acak per
+    // proses (dicetak sekali saat boot) agar aplikasi tetap berjalan.
+    adminPassword: str(env, 'ADMIN_PASSWORD', randomPassword()),
+    sessionSecret: str(env, 'SESSION_SECRET', randomPassword()),
     corsOrigin: str(env, 'CORS_ORIGIN', '*'),
   };
 }

@@ -626,8 +626,9 @@ export function buildApp(ctx: AppContext): Hono {
 // ---------- helpers ----------
 
 function isAdmin(cfg: AppConfig, token: string): boolean {
-  if (!cfg.adminPassword) return true; // dev convenience
-  if (!token) return cfg.nodeEnv === 'development';
+  // §7: fungsi administrasi wajib autentikasi — tidak ada pintu belakang
+  // untuk password kosong maupun mode development.
+  if (!cfg.adminPassword || !token) return false;
   try {
     const decoded = Buffer.from(token, 'base64').toString('utf8');
     return decoded.startsWith(`${cfg.sessionSecret}:`);

@@ -13,3 +13,4 @@ coverage/
 .vite/
 *.pmtiles
 secrets/
+demo-out/
