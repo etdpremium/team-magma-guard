@@ -36,9 +36,9 @@ export interface VolcanoView {
   stage: 'NORMAL' | 'SIAGA' | 'EVAKUASI';
   since: string | null;
   indexScore: number;
-  indexFactors: { key: string; label: string; weight: number; raw: number; contribution: number }[];
-  wind: { bearingDeg: number; speedKmh: number; source: string } | null;
-  danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
+  indexFactors: { key: string; label: string; weight: number; raw: number; contribution: number; detail?: string }[];
+  wind: { bearingDeg: number; speedKmh: number | null; source: string } | null;
+  danger: { radiusKm: number | null; sectors: { dir: string; reachKm: number }[]; source: string } | null;
 }
 
 export interface ResidentView {
@@ -100,8 +100,8 @@ export interface EvakuasiData {
   volcano: { code: string; name: string; lat: number; lng: number; current_level: number };
   route: RouteView;
   stage: string;
-  wind: { bearingDeg: number; speedKmh: number; source: string } | null;
-  danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: string } | null;
+  wind: { bearingDeg: number; speedKmh: number | null; source: string } | null;
+  danger: { radiusKm: number | null; sectors: { dir: string; reachKm: number }[]; source: string } | null;
   posko?: {
     safe: {
       id: string;

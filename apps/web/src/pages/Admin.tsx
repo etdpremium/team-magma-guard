@@ -660,14 +660,19 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
     if (!c) return [];
     const [lng, lat] = c;
     // Radius & jangkauan abu dari data resmi MAGMA (parse VAR) — bukan angka tetap.
-    const radiusKm = v.danger?.radiusKm ?? 5;
+    // Bila teks tidak menyebut radius, lingkaran tidak digambar (tidak dikarang).
+    const hasRadius = v.danger?.radiusKm != null;
+    const radiusKm = v.danger?.radiusKm ?? 0;
     const reachKm = v.danger?.sectors?.length
       ? Math.max(...v.danger.sectors.map((s) => s.reachKm))
-      : radiusKm * 2.2;
-    const list: MapPoly[] = [
-      { id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 },
-    ];
-    if (v.wind) {
+      : hasRadius
+        ? radiusKm * 2.2
+        : 0;
+    const list: MapPoly[] = [];
+    if (hasRadius) {
+      list.push({ id: `${v.code}-ring`, kind: 'polygon', coords: circlePolygon({ lng, lat }, radiusKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.14, weight: 1 });
+    }
+    if (v.wind && reachKm > 0) {
       list.push({
         id: `${v.code}-ash`,
         kind: 'polygon',
@@ -677,7 +682,7 @@ function SituationMap({ pantau, focused }: { pantau: VolcanoView[]; focused: str
         weight: 1,
       });
     }
-    if (focused === v.code) {
+    if (focused === v.code && hasRadius) {
       list.push({
         id: `${v.code}-focus`,
         kind: 'polygon',
@@ -798,10 +803,15 @@ function AlertList({
                       {v.wind && (
                         <AlertRow
                           label="Arah angin"
-                          value={`${compass(v.wind.bearingDeg)} · ${Math.round(v.wind.speedKmh)} km/j`}
+                          value={`${compass(v.wind.bearingDeg)} · ${v.wind.speedKmh != null ? `${Math.round(v.wind.speedKmh)} km/j` : 'kec. tak dilaporkan'}`}
                         />
                       )}
-                      {v.danger && <AlertRow label="Radius bahaya" value={`${v.danger.radiusKm} km`} />}
+                      {v.danger && (
+                        <AlertRow
+                          label="Radius bahaya"
+                          value={v.danger.radiusKm != null ? `${v.danger.radiusKm} km` : 'tidak disebut teks VAR'}
+                        />
+                      )}
                       {v.danger && v.danger.sectors.length > 0 && (
                         <AlertRow
                           label="Sektor abu"
@@ -820,9 +830,16 @@ function AlertList({
                           </div>
                           <div className="space-y-1">
                             {v.indexFactors.map((f) => (
-                              <div key={f.key} className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="text-slate-600 truncate">{f.label}</span>
-                                <span className="text-slate-400 tabular-nums shrink-0">+{f.contribution}</span>
+                              <div key={f.key} className="text-[11px]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-slate-600 truncate">{f.label}</span>
+                                  <span className="text-slate-400 tabular-nums shrink-0">+{Math.round(f.contribution * 10) / 10}</span>
+                                </div>
+                                {f.detail && (
+                                  <div className="text-[10px] text-slate-400 leading-tight mb-0.5">
+                                    {f.detail}
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>

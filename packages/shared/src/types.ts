@@ -110,6 +110,8 @@ export interface IndexFactor {
   weight: number;
   raw: number; // normalized 0..1 input
   contribution: number; // raw * weight * 100
+  /** Bukti data: nilai mentah dari MAGMA yang melandasi faktor ini. */
+  detail?: string;
 }
 
 export interface IndexScore {
@@ -130,7 +132,8 @@ export interface MagmaSnapshot {
 /** Wind vector blowing ash FROM a bearing (direction the ash travels towards). */
 export interface Wind {
   bearingDeg: number; // azimuth the ash moves toward
-  speedKmh: number;
+  /** null bila kecepatan tidak dilaporkan teks VAR — tidak boleh dikarang. */
+  speedKmh: number | null;
   source: 'var' | 'vona' | 'simulator' | 'default';
   updatedAt: string;
 }

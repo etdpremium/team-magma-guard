@@ -171,12 +171,18 @@ export function buildApp(ctx: AppContext): Hono {
       pic: t.pic,
       picPhone: t.pic_phone,
     }));
+    // Radius eksklusi rute = radius dari teks VAR; kalau tidak ada, pakai
+    // jangkauan sektor terjauh; baru 0 bila teks tak sebut jarak sama sekali.
+    // Tidak ada angka default karangan.
+    const dangerRadiusKm = danger?.radiusKm
+      ?? (danger?.sectors?.length ? Math.max(...danger.sectors.map((s: { reachKm: number }) => s.reachKm)) : null)
+      ?? 0;
     const route = await routing.routeResident(
       { lat: r.lat, lng: r.lng },
       teas,
       dangerFromParsed(
         { lat: volcano.lat, lng: volcano.lng },
-        danger?.radiusKm ?? 5,
+        dangerRadiusKm,
         wind,
       ),
     );
@@ -490,8 +496,12 @@ export function buildApp(ctx: AppContext): Hono {
       lines.push(`- Indikator Eskalasi: ${v.indexScore}/100 (indeks rule-based, bukan prediksi erupsi)`);
       if (v.wind) lines.push(`- Arah angin: ${compass2((v.wind as { bearingDeg: number }).bearingDeg)}`);
       if (v.danger) {
-        const d = v.danger as { radiusKm: number; sectors: { dir: string; reachKm: number }[] };
-        lines.push(`- Radius bahaya: ${d.radiusKm} km (rekomendasi VAR)`);
+        const d = v.danger as { radiusKm: number | null; sectors: { dir: string; reachKm: number }[] };
+        lines.push(
+          d.radiusKm != null
+            ? `- Radius bahaya: ${d.radiusKm} km (rekomendasi VAR)`
+            : '- Radius bahaya: tidak disebutkan dalam rekomendasi VAR',
+        );
         if (d.sectors?.length)
           lines.push(`- Sektor potensi hujan abu: ${d.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')}`);
       }

@@ -18,9 +18,11 @@ import { computeEscalationIndex } from '@magma-guard/shared';
 import type { Repo, VolcanoRow } from '../db/repo.js';
 import type { MagmaBundle } from '../magma/source.js';
 import {
-  countExplosionQuakes,
+  explosionQuakeTrend,
   parseRecommendationRegex,
+  parseVisualElevated,
   parseWindBearing,
+  parseWindSpeed,
 } from '../magma/parser.js';
 import { nameToCode } from '../magma/source.js';
 import type { MagmaVarReport } from '../magma/client.js';
@@ -39,7 +41,7 @@ export interface EngineDecision {
   indexScore: number;
   indexFactors: ReturnType<typeof computeEscalationIndex>['factors'];
   wind: Wind | null;
-  danger: { radiusKm: number; sectors: { dir: string; reachKm: number }[]; source: 'regex' | 'llm' | 'default'; updatedAt: string } | null;
+  danger: { radiusKm: number | null; sectors: { dir: string; reachKm: number }[]; source: 'regex' | 'llm' | 'default'; updatedAt: string } | null;
   sourceExcerpt: string;
   shareUrl: string | null;
   notifyResidents: boolean;
@@ -72,20 +74,24 @@ export class StateEngine {
     const ven = bundle.ven?.data?.code_ga === code ? bundle.ven.data : null;
     const vona = bundle.vona?.data?.code_id === code ? bundle.vona.data : null;
 
-    // ---- Indikator Eskalasi inputs ----
-    const quakeToday = countExplosionQuakes(varReport?.laporan_terakhir?.gempa?.deskripsi ?? null);
-    const trendRatio = quakeToday > 0 ? Math.min(2, 1 + quakeToday / 25) : 0.6;
-    const windBearing = parseWindBearing(varReport?.laporan_terakhir?.klimatologi?.deskripsi ?? null);
+    // ---- Indikator Eskalasi inputs (semua dari teks MAGMA, tidak ada karangan) ----
+    const varRows = bundle.vars[code]?.data ?? [];
+    const trend = explosionQuakeTrend(varRows);
+    const visualText = varReport?.laporan_terakhir?.visual?.deskripsi ?? null;
+    const klimatText = varReport?.laporan_terakhir?.klimatologi?.deskripsi ?? null;
+    const windBearing = parseWindBearing(klimatText);
     const wind: Wind | null = windBearing === null
       ? null
-      : { bearingDeg: windBearing, speedKmh: 0, source: 'var', updatedAt: new Date().toISOString() };
+      : { bearingDeg: windBearing, speedKmh: parseWindSpeed(klimatText), source: 'var', updatedAt: new Date().toISOString() };
 
     const indexInput = {
       level: observedLevel,
-      trendRatio,
+      trendRatio: trend.ratio,
+      trendData: { todayCount: trend.todayCount, baseCount: trend.baseCount, days: trend.days },
       vonaColor: (vona?.cu_code ?? 'UNKNOWN') as 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'UNKNOWN',
       pressRecent: ven !== null,
-      visualAnomaly: /asap|asban|abu/i.test(varReport?.laporan_terakhir?.visual?.deskripsi ?? '') === false ? false : true,
+      visualAnomaly: parseVisualElevated(visualText),
+      visualNote: visualText ? (visualText.length > 96 ? visualText.slice(0, 96).trim() + '…' : visualText.trim()) : undefined,
     };
     const { score: indexScore, factors: indexFactors } = computeEscalationIndex(indexInput);
 

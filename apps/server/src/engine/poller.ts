@@ -125,21 +125,22 @@ export class Poller {
     await this.dispatcher.pump();
   }
 
-  /** Upsert watched volcanoes with fresh levels from the status payload. */
+  /** Upsert watched volcanoes with fresh levels AND coordinates from MAGMA. */
   private syncVolcanoTable(bundle: MagmaBundle): void {
     for (const v of VOLCANO_REGISTRY) {
       const bucket = bundle.status.latest.find((b) =>
         b.daftar_gunungapi.some((n) => n.toLowerCase() === v.name.toLowerCase()),
       );
-      const statusCode = nameToCode(v.name);
-      void statusCode;
+      // Koordinat & elevasi selalu di-refresh dari VAR terbaru (gunung_api)
+      // — angka lama di registry hanya untuk bootstrap sebelum fetch pertama.
+      const ga = bundle.vars[v.code]?.data?.[0]?.gunung_api;
       this.repo.upsertVolcano(
         {
           code: v.code,
           name: v.name,
-          lat: v.lat,
-          lng: v.lng,
-          elevation_m: v.elevation,
+          lat: ga?.koordinat?.latitude ?? v.lat,
+          lng: ga?.koordinat?.longitude ?? v.lng,
+          elevation_m: ga?.elevation ?? v.elevation,
           current_level: bucket?.level ?? 1,
           level_since: null,
         },

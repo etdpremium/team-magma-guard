@@ -471,14 +471,23 @@ function SituationMap({
     );
   }
 
-  const windBearing = mine.wind?.bearingDeg ?? 135;
-  const dangerKm = mine.danger?.radiusKm ?? 5;
+  // Zona bahaya murni dari teks rekomendasi VAR. Tanpa data → tidak digambar,
+  // bukan memakai angka tetap karangan.
+  const hasRadius = mine.danger?.radiusKm != null;
+  const dangerKm = mine.danger?.radiusKm ?? 0;
   const sectorReachKm = mine.danger?.sectors?.length
     ? Math.max(...mine.danger.sectors.map((s) => s.reachKm))
-    : dangerKm * 2.2;
+    : hasRadius
+      ? dangerKm * 2.2
+      : 0;
+
+  // Warna marker kawah mengikuti status resmi: NORMAL hijau, SIAGA amber,
+  // EVAKUASI merah — konsisten dengan badge & panel di seluruh aplikasi.
+  const stageColor =
+    mine.stage === 'EVAKUASI' ? MAP_COLORS.danger : mine.stage === 'SIAGA' ? '#f59e0b' : '#10b981';
 
   const markers: MapMarker[] = [
-    { id: 'kawah', lng: mine.lng, lat: mine.lat, color: MAP_COLORS.danger, label: mine.name, icon: '▲' },
+    { id: 'kawah', lng: mine.lng, lat: mine.lat, color: stageColor, label: mine.name, icon: '▲' },
   ];
   if (resident) {
     markers.push({
@@ -504,24 +513,30 @@ function SituationMap({
     });
   }
 
-  const polys: MapPoly[] = [
-    { id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 },
-    {
+  const polys: MapPoly[] = [];
+  if (hasRadius) {
+    polys.push({ id: 'danger', kind: 'polygon', coords: circlePolygon({ lng: mine.lng, lat: mine.lat }, dangerKm, 48), color: MAP_COLORS.danger, fillOpacity: 0.12, weight: 1 });
+  }
+  if (mine.wind && sectorReachKm > 0) {
+    polys.push({
       id: 'ash',
       kind: 'polygon',
-      coords: wedgePolygon({ lng: mine.lng, lat: mine.lat }, windBearing, 30, sectorReachKm, 32),
+      coords: wedgePolygon({ lng: mine.lng, lat: mine.lat }, mine.wind.bearingDeg, 30, sectorReachKm, 32),
       color: MAP_COLORS.ash,
       fillOpacity: 0.3,
       weight: 1,
-    },
-  ];
+    });
+  }
 
-  const legend: LegendItem[] = [
-    { color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` },
-    { color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' },
+  const legend: LegendItem[] = [];
+  if (hasRadius) legend.push({ color: MAP_COLORS.danger, label: `Radius bahaya ${dangerKm} km` });
+  if (mine.wind && sectorReachKm > 0) {
+    legend.push({ color: MAP_COLORS.ash, label: `Sektor hujan abu (${Math.round(sectorReachKm)} km)`, shape: 'square' });
+  }
+  legend.push(
     { color: MAP_COLORS.tea, label: 'Posko pengungsian' },
     { color: '#0284c7', label: 'Rumah Anda' },
-  ];
+  );
 
   return (
     <div className="relative h-full">
@@ -567,8 +582,8 @@ function MyVolcanoCard({ v, distKm }: { v: VolcanoView; distKm?: number | null }
         <Row label="Tingkat resmi" value={v.levelLabel} />
         {v.levelSince && <Row label="Berlaku sejak" value={fmtTime(v.levelSince)} />}
         {distKm != null && <Row label="Rumah → kawah" value={`${distKm.toFixed(1)} km`} />}
-        {v.wind && <Row label="Arah angin" value={`${compass(v.wind.bearingDeg)} · ${Math.round(v.wind.speedKmh)} km/j`} />}
-        {v.danger && <Row label="Radius bahaya" value={`${v.danger.radiusKm} km`} />}
+        {v.wind && <Row label="Arah angin" value={`${compass(v.wind.bearingDeg)} · ${v.wind.speedKmh != null ? `${Math.round(v.wind.speedKmh)} km/j` : 'kec. tak dilaporkan'}`} />}
+        {v.danger && <Row label="Radius bahaya" value={v.danger.radiusKm != null ? `${v.danger.radiusKm} km` : 'tidak disebut teks VAR'} />}
         {v.danger && v.danger.sectors.length > 0 && (
           <Row label="Sektor abu" value={v.danger.sectors.map((s) => `${s.dir} ${s.reachKm} km`).join(', ')} />
         )}
@@ -633,7 +648,7 @@ function ActiveAlertView({ mine }: { mine: VolcanoView | null }) {
       <div className="space-y-1 text-xs">
         <Row label="Status resmi" value={mine.levelLabel} />
         {mine.since && <Row label="Berlaku sejak" value={fmtTime(mine.since)} />}
-        {mine.wind && <Row label="Arah angin" value={`${compass(mine.wind.bearingDeg)} · ${Math.round(mine.wind.speedKmh)} km/j`} />}
+        {mine.wind && <Row label="Arah angin" value={`${compass(mine.wind.bearingDeg)} · ${mine.wind.speedKmh != null ? `${Math.round(mine.wind.speedKmh)} km/j` : 'kec. tak dilaporkan'}`} />}
         {mine.danger && mine.danger.sectors.length > 0 && (
           <Row label="Sektor terdampak" value={mine.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')} />
         )}

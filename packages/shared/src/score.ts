@@ -12,14 +12,18 @@ import type { IndexFactor } from './types.js';
 export interface IndexInput {
   /** current official activity level 1..4 */
   level: number;
-  /** today's explosion-type earthquake count vs 7-day average */
+  /** today's explosion-type earthquake count vs 7-day average (1.0 = netral) */
   trendRatio: number; // e.g. 1.5 = 150% of weekly mean
+  /** data mentah tren (untuk pembuktian ke juri) */
+  trendData?: { todayCount: number; baseCount: number; days: number };
   /** aviation colour code */
   vonaColor: 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'UNKNOWN';
   /** press release about this volcano in the last 7 days */
   pressRecent: boolean;
   /** unusual visual observation (smoke/ash visibly increasing) */
   visualAnomaly: boolean;
+  /** cuplikan laporan visual MAGMA yang melandasi faktor visual */
+  visualNote?: string;
 }
 
 export const INDEX_WEIGHTS = {
@@ -36,7 +40,8 @@ const VONA_NORM: Record<string, number> = {
   YELLOW: 0.33,
   ORANGE: 0.66,
   RED: 1,
-  UNKNOWN: 0.2,
+  // Tidak ada data VONA → tidak memberi kontribusi apa pun (tidak dikarang).
+  UNKNOWN: 0,
 };
 
 export const INDEX_THRESHOLDS = {
@@ -56,10 +61,28 @@ export function computeEscalationIndex(input: IndexInput): {
 
   const factors: IndexFactor[] = [
     { key: 'level', label: 'Tingkat Aktivitas resmi', weight: INDEX_WEIGHTS.level, raw: levelRaw, contribution: 0 },
-    { key: 'trend', label: 'Tren gempa letusan (vs rata-rata 7 hari)', weight: INDEX_WEIGHTS.trend, raw: trendRaw, contribution: 0 },
+    {
+      key: 'trend',
+      label: 'Tren gempa letusan/guguran (vs rata-rata 7 hari)',
+      weight: INDEX_WEIGHTS.trend,
+      raw: trendRaw,
+      contribution: 0,
+      detail: input.trendData
+        ? input.trendData.days >= 2
+          ? `${input.trendData.todayCount} kali hari ini vs rata-rata ${input.trendData.baseCount} kali (${input.trendData.days - 1} hari sebelumnya)`
+          : `Hanya ${input.trendData.days} hari data VAR — dianggap netral (1,0)`
+        : undefined,
+    },
     { key: 'vona', label: 'VONA colour code', weight: INDEX_WEIGHTS.vona, raw: vonaRaw, contribution: 0 },
     { key: 'press', label: 'Rilis resmi < 7 hari', weight: INDEX_WEIGHTS.press, raw: pressRaw, contribution: 0 },
-    { key: 'visual', label: 'Anomali visual', weight: INDEX_WEIGHTS.visual, raw: visualRaw, contribution: 0 },
+    {
+      key: 'visual',
+      label: 'Asap kawah tebal/berwarna (VAR)',
+      weight: INDEX_WEIGHTS.visual,
+      raw: visualRaw,
+      contribution: 0,
+      detail: input.visualNote,
+    },
   ];
   for (const f of factors) f.contribution = f.raw * f.weight * 100;
   const score = Math.round(factors.reduce((s, f) => s + f.contribution, 0));
