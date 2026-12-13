@@ -45,6 +45,8 @@ export interface EngineDecision {
   sourceExcerpt: string;
   shareUrl: string | null;
   notifyResidents: boolean;
+  /** Tanggal level resmi berlaku, dari endpoint MAGMA statusDate. */
+  levelSince: string | null;
 }
 
 export class StateEngine {
@@ -116,13 +118,13 @@ export class StateEngine {
     const noop = (reason: string, reasonCode: EngineDecision['reasonCode']): EngineDecision => ({
       volcanoCode: code, fromStage, toStage: fromStage, reasonCode, reason,
       eventKind: null, externalId: null, level: observedLevel, indexScore, indexFactors,
-      wind, danger, sourceExcerpt, shareUrl, notifyResidents: false,
+      wind, danger, sourceExcerpt, shareUrl, notifyResidents: false, levelSince,
     });
 
     // Rule R3 + evacuation: a NEW Volcano Event Notice (eruption) → EVAKUASI.
     if (ven && !this.repo.eventExists(code, ven.id)) {
       return this.decide(code, fromStage, 'EVAKUASI', 'R3', 'VEN erupsi baru terverifikasi dari MAGMA', 'VEN', ven.id, {
-        observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt,
+        observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt, levelSince,
       });
     }
     // Official level IV → EVAKUASI.
@@ -144,14 +146,14 @@ export class StateEngine {
     if (vona && (vona.cu_code === 'RED' || vona.cu_code === 'ORANGE')) {
       if (!this.repo.eventExists(code, `vona-${vona.uuid}`) && fromStage === 'NORMAL') {
         return this.decide(code, fromStage, 'SIAGA', 'R3', `VONA ${vona.cu_code}`, 'VONA_ADVISORY', `vona-${vona.uuid}`, {
-          observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt,
+          observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt, levelSince,
         });
       }
     }
     // Rule R4: index may only raise NORMAL → SIAGA early, never EVAKUASI.
     if (fromStage === 'NORMAL' && indexScore > 60) {
       return this.decide(code, fromStage, 'SIAGA', 'R4', `Indikator Eskalasi ${indexScore}/100 (> 60) — himbauan dini`, 'INDEX_THRESHOLD', `idx-${code}-${Math.floor(Date.now() / 3_600_000)}`, {
-        observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt,
+        observedLevel, indexScore, indexFactors, wind, danger, sourceExcerpt, shareUrl, lastFiredAt, levelSince,
       });
     }
     // Rule R6: de-escalation — official level fell below current stage.
@@ -185,7 +187,7 @@ export class StateEngine {
         reason: `Cooldown 30 menit (${reason})`, eventKind: null, externalId: null,
         level: ctx.observedLevel, indexScore: ctx.indexScore, indexFactors: ctx.indexFactors,
         wind: ctx.wind, danger: ctx.danger, sourceExcerpt: ctx.sourceExcerpt,
-        shareUrl: ctx.shareUrl, notifyResidents: false,
+        shareUrl: ctx.shareUrl, notifyResidents: false, levelSince: ctx.levelSince ?? null,
       };
     }
 
@@ -193,7 +195,7 @@ export class StateEngine {
       volcanoCode: code, fromStage, toStage, reasonCode, reason, eventKind, externalId,
       level: ctx.observedLevel, indexScore: ctx.indexScore, indexFactors: ctx.indexFactors,
       wind: ctx.wind, danger: ctx.danger, sourceExcerpt: ctx.sourceExcerpt,
-      shareUrl: ctx.shareUrl, notifyResidents: true,
+      shareUrl: ctx.shareUrl, notifyResidents: true, levelSince: ctx.levelSince ?? null,
     };
   }
 
@@ -208,6 +210,8 @@ export class StateEngine {
       last_index_score: d.indexScore,
       last_index_json: JSON.stringify({ score: d.indexScore, factors: d.indexFactors }),
     });
-    this.repo.setLevel(d.volcanoCode, d.level, null);
+    // level_since pakai tanggal resmi dari MAGMA statusDate (d.levelSince), bukan
+    // direset ke null — supaya label "Berlaku sejak" menampilkan data MAGMA.
+    this.repo.setLevel(d.volcanoCode, d.level, d.levelSince ?? null);
   }
 }

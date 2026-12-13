@@ -1482,6 +1482,15 @@ function compass(bearing: number): string {
 
 function fmtTime(iso: string): string {
   try {
+    // MAGMA endpoint statusDate hanya memberikan tanggal ("2026-12-12") —
+    // jangan ada jam palsu; tampilkan apa adanya sebagai tanggal.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      return new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
     return new Date(iso).toLocaleString('id-ID', {
       day: '2-digit',
       month: 'short',

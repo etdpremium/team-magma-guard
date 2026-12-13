@@ -624,7 +624,8 @@ function ActiveAlertView({ mine }: { mine: VolcanoView | null }) {
       </div>
       <div className="space-y-1 text-xs">
         <Row label="Status resmi" value={mine.levelLabel} />
-        {mine.since && <Row label="Berlaku sejak" value={fmtTime(mine.since)} />}
+        {mine.levelSince && <Row label="Berlaku sejak" value={fmtTime(mine.levelSince)} />}
+        {mine.since && <Row label="Dievaluasi ulang" value={fmtTime(mine.since)} />}
         {mine.wind && <Row label="Arah angin" value={`${compass(mine.wind.bearingDeg)} · ${mine.wind.speedKmh != null ? `${Math.round(mine.wind.speedKmh)} km/j` : 'kec. tak dilaporkan'}`} />}
         {mine.danger && mine.danger.sectors.length > 0 && (
           <Row label="Sektor terdampak" value={mine.danger.sectors.map((s) => `${s.dir} (${s.reachKm} km)`).join(', ')} />
@@ -690,6 +691,15 @@ function compass(bearing: number): string {
 
 function fmtTime(iso: string): string {
   try {
+    // MAGMA endpoint statusDate hanya memberikan tanggal ("2026-12-12") —
+    // jangan ada jam palsu; tampilkan apa adanya sebagai tanggal.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      return new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
     return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   } catch {
     return iso;

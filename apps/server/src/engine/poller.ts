@@ -131,6 +131,11 @@ export class Poller {
       const bucket = bundle.status.latest.find((b) =>
         b.daftar_gunungapi.some((n) => n.toLowerCase() === v.name.toLowerCase()),
       );
+      // "Berlaku sejak" resmi: tanggal dari endpoint statusDate MAGMA (bukan jam
+      // sistem kami) — lihat juga StateEngine.evaluate yang memakai sumber sama.
+      const statusDateItem = bundle.statusDate.latest
+        .flatMap((b) => b.daftar_gunungapi)
+        .find((it) => it.name.toLowerCase() === v.name.toLowerCase());
       // Koordinat & elevasi selalu di-refresh dari VAR terbaru (gunung_api)
       // — angka lama di registry hanya untuk bootstrap sebelum fetch pertama.
       const ga = bundle.vars[v.code]?.data?.[0]?.gunung_api;
@@ -142,7 +147,7 @@ export class Poller {
           lng: ga?.koordinat?.longitude ?? v.lng,
           elevation_m: ga?.elevation ?? v.elevation,
           current_level: bucket?.level ?? 1,
-          level_since: null,
+          level_since: statusDateItem?.date ?? null,
         },
         v.code === 'SMR' || v.code === 'MER',
       );

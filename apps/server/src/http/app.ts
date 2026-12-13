@@ -367,6 +367,7 @@ export function buildApp(ctx: AppContext): Hono {
       sourceExcerpt: 'Status resmi ditarik dari API MAGMA untuk verifikasi notifikasi.',
       shareUrl: 'https://magma.esdm.go.id',
       notifyResidents: true,
+      levelSince: null,
     };
     await ctx.dispatcher.dispatch(decision, volcano);
     await ctx.dispatcher.pump();
@@ -809,6 +810,7 @@ async function runSimulation(ctx: AppContext, input: z.infer<typeof simulateSche
       sourceExcerpt: 'Skenario simulasi untuk demonstrasi (data nyata tersimpan dalam mode live).',
       shareUrl: 'https://magma.esdm.go.id',
       notifyResidents: true,
+      levelSince: null,
     };
     await dispatcher.dispatch(decision, volcano);
     return;
@@ -843,6 +845,7 @@ async function runSimulation(ctx: AppContext, input: z.infer<typeof simulateSche
       sourceExcerpt: 'Skenario simulasi erupsi (mode live data: VEN nyata dari MAGMA digunakan).',
       shareUrl: 'https://magma.esdm.go.id',
       notifyResidents: true,
+      levelSince: null,
     };
     await dispatcher.dispatch(decision, volcano);
     return;
@@ -890,6 +893,7 @@ async function runSimulation(ctx: AppContext, input: z.infer<typeof simulateSche
       sourceExcerpt: 'Skenario simulasi: kondisi menurun.',
       shareUrl: 'https://magma.esdm.go.id',
       notifyResidents: true,
+      levelSince: null,
     };
     await dispatcher.dispatch(decision, volcano);
     return;
