@@ -5,6 +5,13 @@
 
 ---
 
+## Identitas Tim
+
+- **Ketua Tim**: Muhammad Wafiq Zulfani Naim
+- **Anggota Tim**: Jazli Hamizan
+- **Institusi**: Politeknik Artificial Intelligence Budi Mulia Dua
+- **Lokasi**: Jl. Raya Tajem No. KM. 3, Wedomartani, Kec. Ngemplak, Kabupaten Sleman, Daerah Istimewa Yogyakarta 55584
+
 ## 1. Nama & Deskripsi Aplikasi
 
 **MAGMA-Guard** adalah sistem peringatan dini dan evakuasi gunung api yang mengonsumsi
