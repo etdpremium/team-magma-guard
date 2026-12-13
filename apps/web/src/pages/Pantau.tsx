@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { apiGet, apiPost, sseUrl, type PantauData, type VolcanoView } from '../api.js';
+import { apiGet, sseUrl, type PantauData, type VolcanoView } from '../api.js';
 import Icon from '../components/Icon.js';
 import { StagePill } from '../components/charts.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
@@ -80,7 +80,7 @@ function WargaDashboard({
   token: string;
   updated: string | null;
 }) {
-  const { resident, volcanoes, checklist, dataSource, teas, distToCraterKm, mode } = data;
+  const { resident, volcanoes, dataSource, teas, distToCraterKm, mode } = data;
   const myCode = resident?.volcano_code ?? null;
   const mine = volcanoes.find((v) => v.code === myCode) ?? volcanoes[0] ?? null;
   const stageLabel =
@@ -407,35 +407,6 @@ function WargaDashboard({
             ))}
           </div>
 
-          {mine?.stage === 'SIAGA' && resident && checklist.length > 0 && (
-            <>
-              <PanelTitle icon="shield" className="mt-6">
-                Checklist Kesiapan
-              </PanelTitle>
-              <div className="px-4 space-y-2 pb-4">
-                {checklist.map((it) => (
-                  <label
-                    key={it.item}
-                    className="flex items-center gap-3 text-sm text-slate-700 cursor-pointer p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition"
-                  >
-                    <input
-                      type="checkbox"
-                      defaultChecked={it.checked === 1}
-                      onChange={async (e) => {
-                        await apiPost(
-                          `/api/pantau/checklist${token ? `?t=${encodeURIComponent(token)}` : ''}`,
-                          { item: it.item, checked: e.target.checked },
-                        ).catch(() => {});
-                      }}
-                      className="w-5 h-5 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                      style={{ accentColor: OPS }}
-                    />
-                    {it.item}
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
         </aside>
       </div>
 

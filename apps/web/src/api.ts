@@ -61,7 +61,6 @@ export interface DataSourceStatus {
 export interface PantauData {
   resident: ResidentView | null;
   volcanoes: VolcanoView[];
-  checklist: { item: string; checked: number; checked_at: string | null }[];
   dataSource?: DataSourceStatus;
   mode?: 'realtime' | 'simulasi';
   teas?: {

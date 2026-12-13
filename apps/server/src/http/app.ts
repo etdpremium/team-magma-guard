@@ -115,7 +115,6 @@ export function buildApp(ctx: AppContext): Hono {
     return c.json({
       resident,
       volcanoes: view,
-      checklist: resident ? repo.checklist(resident.id) : [],
       dataSource: poller.sourceStatus(),
       mode: getMode(),
       // Posko aman + jarak rumah-kawah untuk peta situasi warga
@@ -137,16 +136,6 @@ export function buildApp(ctx: AppContext): Hono {
           })()
         : null,
     });
-  });
-
-  app.post('/api/pantau/checklist', async (c) => {
-    const token = c.req.query('t');
-    const resident = token ? repo.residentByToken(token) : null;
-    if (!resident) return c.json({ error: 'Token tidak ditemukan' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { item?: string; checked?: boolean };
-    if (!body.item) return c.json({ error: 'item wajib' }, 400);
-    repo.setChecklist(resident.id, body.item, !!body.checked);
-    return c.json({ ok: true, checklist: repo.checklist(resident.id) });
   });
 
   // ---------- /evakuasi/<token> (wind-aware personal route) ----------

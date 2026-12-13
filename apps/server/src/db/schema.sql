@@ -109,13 +109,3 @@ CREATE TABLE IF NOT EXISTS delivery_log (
 CREATE INDEX IF NOT EXISTS idx_delivery_notif ON delivery_log(notification_id);
 -- Kolom `kind` ('teks' | 'voice') ditambahkan ke DB yang sudah ada.
 -- ALTER ini idempoten: gagal diam-diam bila kolom sudah ada.
-
--- ============ readiness checklist ============
-CREATE TABLE IF NOT EXISTS readiness_item (
-  id TEXT PRIMARY KEY,
-  resident_id TEXT NOT NULL REFERENCES resident(id),
-  item TEXT NOT NULL,
-  checked INTEGER NOT NULL DEFAULT 0,
-  checked_at TEXT,
-  UNIQUE (resident_id, item)
-);

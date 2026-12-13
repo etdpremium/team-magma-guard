@@ -331,21 +331,6 @@ export class Repo {
     return best;
   }
 
-  // --- readiness checklist ---
-  setChecklist(residentId: string, item: string, checked: boolean): void {
-    this.db.run(
-      `INSERT INTO readiness_item (id,resident_id,item,checked,checked_at)
-       VALUES (?,?,?,?,?)
-       ON CONFLICT(resident_id,item) DO UPDATE SET checked=excluded.checked, checked_at=excluded.checked_at`,
-      cryptoRandom(), residentId, item, checked ? 1 : 0, checked ? new Date().toISOString() : null,
-    );
-  }
-  checklist(residentId: string): { item: string; checked: number; checked_at: string | null }[] {
-    return this.db.all(
-      `SELECT item, checked, checked_at FROM readiness_item WHERE resident_id = ? ORDER BY item`,
-      residentId,
-    );
-  }
 }
 
 function haversineSimple(lat1: number, lng1: number, lat2: number, lng2: number): number {

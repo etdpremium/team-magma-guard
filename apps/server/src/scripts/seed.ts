@@ -81,17 +81,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // readiness checklist defaults
-  const checklistItems = [
-    'KTP dan dokumen penting',
-    'Masker N95',
-    'Air minum 3 liter',
-    'Senter + baterai',
-    'Radio kecil',
-  ];
-  for (const [id] of DEMO_RESIDENTS) {
-    checklistItems.forEach((item, i) => repo.setChecklist(id, item, i % 3 === 0));
-  }
 
   console.log('✅ Seeded demo dataset:');
   console.log(`   3 volcanoes, ${SEMERU_TEAS.length + MERAPI_TEAS.length} TEAs, ${DEMO_RESIDENTS.length} residents`);

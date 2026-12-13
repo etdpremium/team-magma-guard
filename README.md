@@ -123,7 +123,7 @@ npm run build && DATA_SOURCE=live npm start
 Buka `http://localhost:3000`:
 
 - **`/`** — pendaftaran & login warga (nomor WhatsApp)
-- **`/pantau?t=<token>`** — status real-time + Indikator Eskalasi + checklist kesiapan
+- **`/pantau?t=<token>`** — status real-time + Indikator Eskalasi
 - **`/evakuasi/<token>`** — peta & rute evakuasi personal (wind-aware)
 - **`/admin`** — Command Center BPBD (password: `ADMIN_PASSWORD` di `.env`)
 
@@ -248,7 +248,7 @@ docs/               # laporan npm audit
 | Path | Fungsi |
 |---|---|
 | `/` | Pendaftaran & login warga (nomor WhatsApp) |
-| `/pantau?t=<token>` | Status real-time gunung + Indikator Eskalasi + checklist kesiapan (satu layar di HP) |
+| `/pantau?t=<token>` | Status real-time gunung + Indikator Eskalasi (satu layar di HP) |
 | `/evakuasi/<token>` | Peta & rute evakuasi personal wind-aware + posko pengungsian + tombol "Buka rute di Google Maps" |
 | `/admin` | Command Center BPBD (login password) |
 
@@ -260,8 +260,7 @@ docs/               # laporan npm audit
 | `POST` | `/api/daftar` | Daftar warga: `{phone, name, lat, lng, voice}` — Zod divalidasi |
 | `POST` | `/api/masuk` | Login warga: `{phone}` → `{token}` |
 | `GET` | `/api/resident/:token` | Data warga |
-| `GET` | `/api/pantau?t=<token>` | Data peta pantau lengkap (gunung, bahaya, checklist) |
-| `POST` | `/api/pantau/checklist?t=<token>` | `{item, checked}` — centang kesiapan |
+| `GET` | `/api/pantau?t=<token>` | Data peta pantau lengkap (gunung, bahaya) |
 | `GET` | `/api/evakuasi/:token` | Rute personal + posko aman + status |
 | `POST` | `/api/evakuasi/:token/status` | `{status}` siap/berangkat/sampai → langsung ke Command Center |
 | `GET` | `/api/sse/:channel` | Server-Sent Events (`pantau-<token>`, `admin`) — update tanpa reload |
@@ -327,7 +326,7 @@ npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
 1. **Daftar** (`/`) — masukkan nomor WhatsApp + lokasi rumah di peta → sistem membuat token.
 2. **Pantau** (`/pantau?t=<token>`) — status level gunung apa adanya dari MAGMA, Indikator
    Eskalasi (himbauan dini, bukan prediksi), badge MAGMA LIVE/SNAPSHOT dengan waktu pengambilan,
-   checklist kesiapan.
+   posko pengungsian + kontak PJ.
 3. **Admin** (`/admin`, password demo) — mode **Realtime** mengambil data resmi MAGMA 60 d
    sekali; mode **Skenario Erupsi** untuk latihan BPBD (kenaikan level, erupsi, arah angin).
    Riwayat Pengiriman memantau tiap notifikasi = 2 pesan (teks ID + voice bahasa daerah).
