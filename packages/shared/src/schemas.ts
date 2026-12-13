@@ -7,7 +7,7 @@ export const registerSchema = z.object({
     .regex(/^6[0-9]{8,15}$/, 'Gunakan format 62xxxxxxxxxxx tanpa tanda +'),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
-  voiceLanguage: z.enum(['none', 'jv', 'su']).default('none'),
+  voiceLanguage: z.enum(['jv', 'su', 'none']).default('jv')  // UI hanya 'jv'/'su'; 'none' untuk data lama,
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

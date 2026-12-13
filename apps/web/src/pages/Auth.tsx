@@ -18,8 +18,9 @@ interface DaftarResult {
   distKm: number | null;
 }
 
-const VOICES: Array<['none' | 'jv' | 'su', string]> = [
-  ['none', 'Tanpa suara'],
+/** Bahasa daerah wajib dipilih saat daftar — voice note adalah fitur inti
+ *  untuk warga (terutama lansia), jadi tidak ada opsi "tanpa suara". */
+const VOICES: Array<['jv' | 'su', string]> = [
   ['jv', 'Jawa'],
   ['su', 'Sunda'],
 ];
@@ -34,7 +35,7 @@ export default function Auth() {
   const [name, setName] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
-  const [voice, setVoice] = useState<'none' | 'jv' | 'su'>('none');
+  const [voice, setVoice] = useState<'jv' | 'su'>('jv');
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -309,7 +310,7 @@ export default function Auth() {
                 </button>
               </Field>
               <Field label="Bahasa daerah">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {VOICES.map(([val, label]) => (
                     <button
                       key={val}
@@ -321,7 +322,7 @@ export default function Auth() {
                           : 'bg-white text-slate-600 border-slate-300 hover:border-orange-400'
                       }`}
                     >
-                      {val !== 'none' && <Icon name="radio" size={13} />}
+                      <Icon name="radio" size={13} />
                       {label}
                     </button>
                   ))}
