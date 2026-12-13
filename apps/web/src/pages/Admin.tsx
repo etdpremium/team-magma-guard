@@ -242,7 +242,7 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
             </span>
             <div className="min-w-0">
               <h1 className="text-base md:text-lg font-bold leading-tight truncate">MAGMA-Guard Command Center</h1>
-              <p className="text-[11px] text-slate-500 truncate">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
+              <p className="text-[11px] text-slate-500 truncate">Dasbor Peringatan Dini &amp; Evakuasi Gunung Api · Tim MAGMA-Guard</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 md:gap-3 text-xs text-slate-500 flex-wrap justify-end">

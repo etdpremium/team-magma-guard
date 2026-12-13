@@ -1,7 +1,7 @@
 # 🌋 MAGMA-Guard
 
 > **Sistem peringatan dini & evakuasi gunung api berbasis pesan instan — tanpa aplikasi tambahan.**
-> Tim **Swara Bumi** · MAGMA API HACK 2026 · PVMBG — Badan Geologi, Kementerian ESDM
+> Tim **MAGMA-Guard** · MAGMA API HACK 2026 · PVMBG — Badan Geologi, Kementerian ESDM
 
 ---
 
@@ -385,4 +385,4 @@ npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
 
 ---
 
-© 2026 Tim Swara Bumi — MAGMA API HACK 2026
+© 2026 Tim MAGMA-Guard — MAGMA API HACK 2026

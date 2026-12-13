@@ -2,7 +2,7 @@
   "name": "magma-guard",
   "private": true,
   "version": "1.0.0",
-  "description": "MAGMA-Guard — Zero-App volcanic early-warning & wind-aware evacuation system (Swara Bumi, MAGMA API HACK 2026)",
+  "description": "MAGMA-Guard — Zero-App volcanic early-warning & wind-aware evacuation system (Tim MAGMA-Guard, MAGMA API HACK 2026)",
   "workspaces": [
     "packages/shared",
     "apps/server",

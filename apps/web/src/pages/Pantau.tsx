@@ -175,7 +175,7 @@ function WargaDashboard({
             </span>
             <div>
               <h1 className="text-lg font-bold leading-tight text-slate-900">MAGMA-Guard</h1>
-              <p className="text-[11px] text-slate-500">Peringatan Dini &amp; Evakuasi Gunung Api · Tim Swara Bumi</p>
+              <p className="text-[11px] text-slate-500">Peringatan Dini &amp; Evakuasi Gunung Api · Tim MAGMA-Guard</p>
             </div>
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
