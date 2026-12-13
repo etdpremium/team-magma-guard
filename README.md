@@ -127,7 +127,7 @@ Buka `http://localhost:3000`:
 - **`/evakuasi/<token>`** — peta & rute evakuasi personal (wind-aware)
 - **`/admin`** — Command Center BPBD (password: `ADMIN_PASSWORD` di `.env`)
 
-**Login demo**: nomor WhatsApp `62895404875251` (Bu Rina Uji, terpantau Merapi).
+**Login demo**: nomor WhatsApp `6281XXXXXXX` (Bu Rina Uji, terpantau Merapi).
 **Admin demo**: `/admin` dengan password `magma-admin-2026`.
 
 > **Catatan saluran demo**: instance demo ini mengirim notifikasi melalui **bot
@@ -148,7 +148,7 @@ Buka `http://localhost:3000`:
 ## 7. Komponen & Dependensi Perangkat Lunak
 
 Seluruh komponen perangkat lunak yang menjadi bagian aplikasi berlisensi open source
-permissive. Lihat `docs/npm-audit.txt` / `docs/npm-audit.json` untuk hasil pemindaian
+permissive. Pemindaian dependensi (`npm audit`) menunjukkan 0 kerentanan
 kerentanan dependensi (saat pengumpulan: **0 kerentanan**).
 
 | Komponen | Versi | Sumber | Lisensi |
@@ -198,7 +198,7 @@ alternatif open source yang dapat menggantikan tanpa mengubah kode aplikasi:
   acak bila `ADMIN_PASSWORD` tidak diset (tidak ada kata sandi tetap di kode).
 - Endpoint statis hanya menyajikan hasil build; kredensial MAGMA hanya dipakai
   di sisi server.
-- Hasil pemindaian dependensi: `docs/npm-audit.txt` — **0 kerentanan**.
+- Pemindaian dependensi (`npm audit`): **0 kerentanan**.
 
 ## 9. Akurasi & Atribusi Informasi Kebencanaan (§8)
 
@@ -238,7 +238,7 @@ packages/shared/    # logika domain: geo math (haversine, wedge), indeks, zod sc
 apps/server/        # Hono API + state engine (R1–R7) + poller MAGMA + providers
 apps/web/           # React PWA (auth, pantau, evakuasi, admin, peta Leaflet)
 data/magma-replay/  # snapshot MAGMA nyata 10–11 Des 2026 (provenance demo)
-docs/               # laporan npm audit
+docs/               # laporan npm audit (opsional, hasil npm audit)
 ```
 
 ## 12. Peta Situs & Daftar Endpoint API
@@ -336,7 +336,7 @@ npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
 5. **Notifikasi** — tiap dispatch mengirim pesan teks Bahasa Indonesia (Groq) *dan* voice note
    bahasa daerah (ElevenLabs) ke nomor terdaftar (instance demo: bot Telegram `@magma_guard_bot`).
 
-**Login demo**: nomor WhatsApp `62895404875251` (Bu Rina Uji, terpantau Merapi).
+**Login demo**: nomor WhatsApp `6281XXXXXXX` (Bu Rina Uji, terpantau Merapi).
 **Admin demo**: `/admin` dengan password `magma-admin-2026`.
 
 ## 16. Pemecahan Masalah
@@ -359,7 +359,7 @@ npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
 | Aplikasi dapat dijalankan | ✅ Dockerfile + docker-compose, atau `npm run build && npm start` |
 | Dokumentasi §6.3 | ✅ README ini (nama, masalah, fitur, MAGMA, teknologi, instalasi) |
 | Repositori daring | ✅ disertakan saat pengumpulan |
-| Video demo | ✅ `demo-out/` (HP & desktop, VO) |
+| Video demo | ✅ menyertakan video demo terpisah |
 | Daftar komponen + versi + lisensi | ✅ §7 (100% open source permissive) |
 
 **Ketentuan Teknis**
@@ -369,7 +369,7 @@ npm run seed   # idempoten: data demo ditimpa, token warga tak berubah
 | §2 Kredensial server-side, `.env.example` | ✅ + riwayat git dibersihkan dari kredensial (filter-repo) |
 | §3 Batas pakai API | ✅ polling 60 d ≥3 d; login ≤1/jam (token di-cache) |
 | §5 Tidak uji penetrasi | ✅ hanya endpoint terdokumentasi, GET/POST utama |
-| §7 Keamanan karya | ✅ HTTPS tunnel; input divalidasi Zod; admin wajib token; `npm audit` = 0 kerentanan (`docs/`) |
+| §7 Keamanan karya | ✅ HTTPS tunnel; input divalidasi Zod; admin wajib token; `npm audit` = 0 kerentanan `npm audit` |
 | §8 Akurasi & atribusi | ✅ "MAGMA Indonesia, PVMBG" + waktu + "bukan kanal resmi"; status tak diubah-ubah |
 | §9 Asisten AI | ✅ §10 (Groq, ElevenLabs, asisten koding) |
 | §10 Komponen open source | ✅ §7 daftar + alternatif tiap layanan eksternal |

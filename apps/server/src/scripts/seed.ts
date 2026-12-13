@@ -21,7 +21,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // Id & token tetap agar tautan /pantau?t=… stabil antar re-seed.
 type ResidentSeed = [id: string, name: string, phone: string, lat: number, lng: number, voice: 'none' | 'jv' | 'su'];
 const DEMO_RESIDENTS: ResidentSeed[] = [
-  ['res-d516ba8d-7ba2-4523-88c1-d785287b7e11', 'Bu Rina Uji', '62895404875251', -7.72048, 110.43814, 'jv'],
+  ['res-d516ba8d-7ba2-4523-88c1-d785287b7e11', 'Bu Rina Uji', '6281XXXXXXX', -7.72048, 110.43814, 'jv'],
 ];
 
 // Posko: (id, nama, lat, lng, kapasitas, penanggung jawab, nomor kontak dinas)

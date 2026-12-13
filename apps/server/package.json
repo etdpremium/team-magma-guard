@@ -11,8 +11,7 @@
     "start": "node --env-file=../../.env dist/index.js",
     "db:migrate": "tsx --env-file=../../.env src/scripts/migrate.ts",
     "seed": "tsx --env-file=../../.env src/scripts/seed.ts",
-    "demo": "tsx --env-file=../../.env src/scripts/demo.ts",
-    "backfill": "tsx --env-file=../../.env src/scripts/backfill.ts"
+    "demo": "tsx --env-file=../../.env src/scripts/demo.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
