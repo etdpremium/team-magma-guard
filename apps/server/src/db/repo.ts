@@ -140,6 +140,19 @@ export class Repo {
   setTeaContact(id: string, pic: string | null, picPhone: string | null): void {
     this.db.run(`UPDATE tea SET pic = ?, pic_phone = ? WHERE id = ?`, pic, picPhone, id);
   }
+  updateTea(id: string, fields: Record<string, SqlValue>): void {
+    const allowed = ['name', 'volcano_code', 'lat', 'lng', 'capacity', 'pic', 'pic_phone'];
+    const sets = Object.keys(fields).filter((k) => allowed.includes(k) && fields[k] !== undefined);
+    if (sets.length === 0) return;
+    this.db.run(
+      `UPDATE tea SET ${sets.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+      ...sets.map((k) => fields[k]),
+      id,
+    );
+  }
+  deleteTea(id: string): void {
+    this.db.run(`DELETE FROM tea WHERE id = ?`, id);
+  }
 
   // --- residents ---
   residentsForVolcano(volcanoCode: string): ResidentRow[] {
@@ -165,6 +178,25 @@ export class Repo {
   }
   setResidentStatus(id: string, status: string, teaId: string | null): void {
     this.db.run(`UPDATE resident SET status = ?, tea_id = ? WHERE id = ?`, status, teaId, id);
+  }
+  updateResident(id: string, fields: Record<string, SqlValue>): void {
+    const allowed = ['name', 'phone', 'voice_language', 'volcano_code', 'lat', 'lng'];
+    const sets = Object.keys(fields).filter((k) => allowed.includes(k) && fields[k] !== undefined);
+    if (sets.length === 0) return;
+    this.db.run(
+      `UPDATE resident SET ${sets.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+      ...sets.map((k) => fields[k]),
+      id,
+    );
+  }
+  deleteResident(id: string): void {
+    // FK aktif: hapus baris anak dulu (delivery_log → alert_notification → resident).
+    this.db.run(
+      `DELETE FROM delivery_log WHERE notification_id IN (SELECT id FROM alert_notification WHERE resident_id = ?)`,
+      id,
+    );
+    this.db.run(`DELETE FROM alert_notification WHERE resident_id = ?`, id);
+    this.db.run(`DELETE FROM resident WHERE id = ?`, id);
   }
 
   // --- engine state ---

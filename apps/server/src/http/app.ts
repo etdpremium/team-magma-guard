@@ -14,7 +14,7 @@ import type { Poller } from '../engine/poller.js';
 import type { Dispatcher } from '../engine/dispatcher.js';
 import { SseBus } from '../engine/sse.js';
 import { resolveRoot } from '../node-paths.js';
-import { registerSchema, simulateSchema } from '@magma-guard/shared';
+import { registerSchema, simulateSchema, adminResidentSchema, adminResidentUpdateSchema, adminTeaSchema, adminTeaUpdateSchema } from '@magma-guard/shared';
 import { RoutingEngine } from '../routing/engine.js';
 import { fetchOsrmRoute } from '../routing/osrm.js';
 import { computeEscalationIndex } from '@magma-guard/shared';
@@ -221,6 +221,7 @@ export function buildApp(ctx: AppContext): Hono {
       })),
       residents: repo.allVolcanoes().flatMap((v) => repo.residentsForVolcano(v.code)),
       poskoCount: repo.allVolcanoes().reduce((n, v) => n + repo.teas(v.code).length, 0),
+      teas: repo.allTeas(),
       notifications: repo.recentNotifications(30),
       events: repo.recentEvents(15),
       deliveryLog: repo.deliveryLog(40),
@@ -370,6 +371,122 @@ export function buildApp(ctx: AppContext): Hono {
     await ctx.dispatcher.dispatch(decision, volcano);
     await ctx.dispatcher.pump();
     return c.json({ ok: true, stage, indexScore: decision.indexScore });
+  });
+
+  // ---------- admin CRUD: warga & posko (panel Kelola Data) ----------
+  app.post('/api/admin/resident', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    try {
+      const input = adminResidentSchema.parse(await c.req.json().catch(() => ({})));
+      const nearest = repo.nearestWatchedVolcano(input.lat, input.lng);
+      const id = `res-${crypto.randomUUID()}`;
+      const token = randomToken();
+      repo.upsertResident({
+        id,
+        name: input.name,
+        phone: input.phone,
+        lat: input.lat,
+        lng: input.lng,
+        voice_language: input.voiceLanguage,
+        volcano_code: nearest?.row.code ?? null,
+        token,
+        consent_at: new Date().toISOString(),
+      });
+      SseBus.broadcast('admin', { type: 'crud', entity: 'resident' });
+      return c.json({ ok: true, id, token, volcano: nearest?.row.name ?? null });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.put('/api/admin/resident/:id', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    try {
+      const input = adminResidentUpdateSchema.parse(await c.req.json().catch(() => ({})));
+      if (input.volcanoCode && !repo.allVolcanoes().some((v) => v.code === input.volcanoCode)) {
+        return c.json({ error: 'volcanoCode tidak dikenal' }, 400);
+      }
+      repo.updateResident(c.req.param('id'), {
+        name: input.name,
+        phone: input.phone,
+        voice_language: input.voiceLanguage,
+        volcano_code: input.volcanoCode,
+        lat: input.lat,
+        lng: input.lng,
+      } as Record<string, import('../db/driver.js').SqlValue>);
+      SseBus.broadcast('admin', { type: 'crud', entity: 'resident' });
+      return c.json({ ok: true });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.delete('/api/admin/resident/:id', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    repo.deleteResident(c.req.param('id'));
+    SseBus.broadcast('admin', { type: 'crud', entity: 'resident' });
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/admin/tea', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    try {
+      const input = adminTeaSchema.parse(await c.req.json().catch(() => ({})));
+      if (!repo.allVolcanoes().some((v) => v.code === input.volcanoCode)) {
+        return c.json({ error: 'volcanoCode tidak dikenal' }, 400);
+      }
+      const id = `tea-${crypto.randomUUID()}`;
+      repo.upsertTea({
+        id,
+        name: input.name,
+        volcano_code: input.volcanoCode,
+        lat: input.lat,
+        lng: input.lng,
+        capacity: input.capacity,
+        pic: input.pic ?? null,
+        pic_phone: input.picPhone ?? null,
+      });
+      SseBus.broadcast('admin', { type: 'crud', entity: 'tea' });
+      return c.json({ ok: true, id });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.put('/api/admin/tea/:id', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    try {
+      const input = adminTeaUpdateSchema.parse(await c.req.json().catch(() => ({})));
+      if (input.volcanoCode && !repo.allVolcanoes().some((v) => v.code === input.volcanoCode)) {
+        return c.json({ error: 'volcanoCode tidak dikenal' }, 400);
+      }
+      repo.updateTea(c.req.param('id'), {
+        name: input.name,
+        volcano_code: input.volcanoCode,
+        lat: input.lat,
+        lng: input.lng,
+        capacity: input.capacity,
+        pic: input.pic,
+        pic_phone: input.picPhone,
+      } as Record<string, import('../db/driver.js').SqlValue>);
+      SseBus.broadcast('admin', { type: 'crud', entity: 'tea' });
+      return c.json({ ok: true });
+    } catch (err) {
+      return zErrorResponse(c, err);
+    }
+  });
+
+  app.delete('/api/admin/tea/:id', async (c) => {
+    const adminToken = c.req.header('x-admin-token') ?? '';
+    if (!isAdmin(cfg, adminToken)) return c.json({ error: 'unauthorized' }, 401);
+    repo.deleteTea(c.req.param('id'));
+    SseBus.broadcast('admin', { type: 'crud', entity: 'tea' });
+    return c.json({ ok: true });
   });
 
   /**

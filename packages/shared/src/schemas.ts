@@ -11,6 +11,38 @@ export const registerSchema = z.object({
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+// ---------- admin CRUD (Kelola Data di Command Center) ----------
+export const adminResidentSchema = registerSchema;
+
+export const adminResidentUpdateSchema = z.object({
+  name: z.string().min(2, 'Nama minimal 2 karakter').max(60).optional(),
+  phone: z.string().regex(/^6[0-9]{8,15}$/, 'Gunakan format 62xxxxxxxxxxx tanpa tanda +').optional(),
+  voiceLanguage: z.enum(['jv', 'su', 'none']).optional(),
+  volcanoCode: z.string().min(1).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+export const adminTeaSchema = z.object({
+  name: z.string().min(2, 'Nama posko minimal 2 karakter').max(80),
+  volcanoCode: z.string().min(1),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  capacity: z.number().int().min(0).max(1_000_000).default(500),
+  pic: z.string().max(120).optional(),
+  picPhone: z.string().max(40).optional(),
+});
+
+export const adminTeaUpdateSchema = z.object({
+  name: z.string().min(2).max(80).optional(),
+  volcanoCode: z.string().min(1).optional(),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  capacity: z.number().int().min(0).max(1_000_000).optional(),
+  pic: z.string().max(120).optional(),
+  picPhone: z.string().max(40).optional(),
+});
+
 export const simulateSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('level'),

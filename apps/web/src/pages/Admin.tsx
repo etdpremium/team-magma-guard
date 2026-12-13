@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiGet, apiPost, sseUrl, type AdminState, type DataSourceStatus, type ResidentView, type VolcanoView } from '../api.js';
+import { apiGet, apiPost, sseUrl, type AdminState, type DataSourceStatus, type ResidentView, type TeaView, type VolcanoView } from '../api.js';
 import { circlePolygon, wedgePolygon } from '@magma-guard/shared';
 import { MAP_COLORS, stageColor } from '../lib/mapStyle.js';
 import LeafletMap, { type MapMarker, type MapPoly, type LegendItem } from '../components/LeafletMap.js';
@@ -119,6 +119,7 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
   const [focused, setFocused] = useState<string | null>(null);
   const [tab, setTab] = useState<'hazard' | 'delivery'>('hazard');
   const [panel, setPanel] = useState<'status' | 'map' | 'alerts'>('map');
+  const [crud, setCrud] = useState<{ kind: 'resident' | 'tea'; editing: ResidentView | TeaView | null } | null>(null);
   const [mode, setMode] = useState<'realtime' | 'simulasi'>('realtime');
   const [modeMsg, setModeMsg] = useState<string | null>(null);
 
@@ -277,10 +278,6 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
               {state.subscribers.admin} admin · {state.subscribers.pantau} warga terhubung
             </span>
             <ExportMenu />
-            <Link to="/" className="hover:text-slate-700 inline-flex items-center gap-1.5 shrink-0">
-              <Icon name="arrow-right" size={13} className="rotate-180" />
-              Beranda
-            </Link>
             <button
               onClick={onLogout}
               className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-red-300 bg-red-50 text-red-700 font-medium hover:bg-red-100 transition shrink-0"
@@ -299,7 +296,7 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
           Warna = sinyal status, bukan dekorasi: kartu dengan angka 0 tetap
           netral (putih); kartu aktif menyala sesuai semantik tetap —
           amber=Siaga, merah=Evakuasi, oranye=brand MAGMA, hijau=sukses. */}
-      <div className="shrink-0 grid grid-cols-4 lg:grid-cols-8 gap-1.5 lg:gap-2 p-2 bg-slate-100 border-b border-slate-200">
+      <div className="shrink-0 grid grid-cols-4 lg:grid-cols-7 gap-1.5 lg:gap-2 p-2 bg-slate-100 border-b border-slate-200">
         {([
           // [label, nilai, ikon, kelas saat n > 0 (aktif), kelas saat n = 0]
           ['Gunung Api', pantau.length, 'volcano', 'border-orange-200 bg-orange-50 text-orange-700', ''],
@@ -309,7 +306,6 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
           ['Warga', state.residents.length, 'users', 'border-orange-200 bg-orange-50 text-orange-700', ''],
           ['Terkirim', sentCount, 'send', 'border-emerald-200 bg-emerald-50 text-emerald-700', ''],
           ['Posko', state.poskoCount ?? 0, 'shield', 'border-orange-200 bg-orange-50 text-orange-700', ''],
-          ['Simulasi', simCount, 'radio', 'border-slate-300 bg-slate-100 text-slate-600', ''],
         ] as const).map(([label, n, icon, on, off]) => {
           const cls = n > 0 ? on : off;
           return (
@@ -516,29 +512,129 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
           )}
 
           <PanelTitle icon="route" className="mt-6">
-            Posko &amp; Warga Terdaftar
+            Kelola Data
           </PanelTitle>
-          <div className="text-[10px] text-slate-400 px-1 leading-tight">
-            Data posko: referensi BPBD — bukan dari MAGMA (tidak ada API posko).
+          <div className="flex items-center justify-between px-1 mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Warga ({state.residents.length})
+            </span>
+            <button
+              onClick={() => setCrud({ kind: 'resident', editing: null })}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 transition"
+            >
+              <Icon name="edit" size={11} />
+              Tambah
+            </button>
           </div>
           <div className="space-y-1.5 text-xs">
-            {state.residents.slice(0, 6).map((r) => (
-              <Link
+            {state.residents.map((r) => (
+              <div
                 key={r.id}
-                to={`/evakuasi/${r.token}`}
-                className="block p-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 transition"
+                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-700 truncate">{r.name}</span>
-                  {r.voice_language !== 'none' && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-orange-500/15 text-orange-700 font-semibold">
-                      {r.voice_language.toUpperCase()}
-                    </span>
-                  )}
+                <div className="flex items-start justify-between gap-2">
+                  <Link to={`/evakuasi/${r.token}`} className="min-w-0 flex-1 hover:underline">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-700 truncate">{r.name}</span>
+                      {r.voice_language !== 'none' && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-orange-500/15 text-orange-700 font-semibold shrink-0">
+                          {r.voice_language.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-slate-400 mt-0.5 font-mono">{r.phone}</div>
+                  </Link>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      title="Edit warga"
+                      onClick={() => setCrud({ kind: 'resident', editing: r })}
+                      className="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:text-orange-600 hover:bg-orange-50 transition"
+                    >
+                      <Icon name="edit" size={13} />
+                    </button>
+                    <button
+                      title="Hapus warga"
+                      onClick={() => {
+                        if (window.confirm(`Hapus warga ${r.name}? Riwayat notifikasinya ikut dihapus.`)) {
+                          fetch(`/api/admin/resident/${r.id}`, {
+                            method: 'DELETE',
+                            headers: { 'x-admin-token': adminToken },
+                          }).then(() => setTick((t) => t + 1));
+                        }
+                      }}
+                      className="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                    >
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </div>
                 </div>
-                <div className="text-slate-400 mt-0.5 font-mono">{r.phone}</div>
-              </Link>
+              </div>
             ))}
+            {state.residents.length === 0 && (
+              <div className="text-slate-400 px-1">Belum ada warga terdaftar.</div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between px-1 mb-1.5 mt-5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Posko ({state.teas?.length ?? 0})
+            </span>
+            <button
+              onClick={() => setCrud({ kind: 'tea', editing: null })}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold border border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 transition"
+            >
+              <Icon name="edit" size={11} />
+              Tambah
+            </button>
+          </div>
+          <div className="text-[10px] text-slate-400 px-1 leading-tight mb-1.5">
+            Data posko: referensi BPBD — bukan dari MAGMA (tidak ada API posko).
+          </div>
+          <div className="space-y-1.5 text-xs pb-4">
+            {(state.teas ?? []).map((t) => (
+              <div
+                key={t.id}
+                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-700 truncate">{t.name}</span>
+                      <span className="text-[10px] text-slate-400 shrink-0 font-mono">{t.volcano_code}</span>
+                    </div>
+                    <div className="text-slate-400 mt-0.5 truncate">
+                      kap. {t.capacity} orang · {t.pic ?? 'tanpa PJ'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      title="Edit posko"
+                      onClick={() => setCrud({ kind: 'tea', editing: t })}
+                      className="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:text-orange-600 hover:bg-orange-50 transition"
+                    >
+                      <Icon name="edit" size={13} />
+                    </button>
+                    <button
+                      title="Hapus posko"
+                      onClick={() => {
+                        if (window.confirm(`Hapus posko ${t.name}?`)) {
+                          fetch(`/api/admin/tea/${t.id}`, {
+                            method: 'DELETE',
+                            headers: { 'x-admin-token': adminToken },
+                          }).then(() => setTick((t2) => t2 + 1));
+                        }
+                      }}
+                      className="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                    >
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {(state.teas?.length ?? 0) === 0 && (
+              <div className="text-slate-400 px-1">Belum ada posko.</div>
+            )}
           </div>
         </aside>
 
@@ -578,6 +674,20 @@ function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout:
           </div>
         </aside>
       </div>
+
+      {/* CRUD sheet (Kelola Data) — overlay fixed, tidak mengganggu layout HP */}
+      {crud && (
+        <CrudSheet
+          crud={crud}
+          adminToken={adminToken}
+          volcanoes={pantau}
+          onClose={() => setCrud(null)}
+          onDone={() => {
+            setCrud(null);
+            setTick((t) => t + 1);
+          }}
+        />
+      )}
 
       {/* Attribution & disclaimer (Ketentuan Teknis §8) */}
       <div className="shrink-0 px-4 py-1.5 bg-white border-t border-slate-200 text-[10px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -669,6 +779,247 @@ function ExportMenu() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/* ---------------- CRUD sheet (Kelola Data) ---------------- */
+
+function CrudSheet({
+  crud,
+  adminToken,
+  volcanoes,
+  onClose,
+  onDone,
+}: {
+  crud: { kind: 'resident' | 'tea'; editing: ResidentView | TeaView | null };
+  adminToken: string;
+  volcanoes: VolcanoView[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const isResident = crud.kind === 'resident';
+  const editing = crud.editing;
+  // Saat tambah baru: koordinat & gunung default diisi dari gunung pertama
+  // (warga ±3 km dari kawah) supaya admin tidak harus mengetik manual.
+  const defV = editing ? null : volcanoes[0] ?? null;
+  const [name, setName] = useState(editing?.name ?? '');
+  const [phone, setPhone] = useState(isResident ? (editing as ResidentView | null)?.phone ?? '' : '');
+  const [voice, setVoice] = useState(isResident ? (editing as ResidentView | null)?.voice_language ?? 'jv' : 'jv');
+  const [volcanoCode, setVolcanoCode] = useState(editing?.volcano_code ?? defV?.code ?? '');
+  const [lat, setLat] = useState(
+    editing ? String(editing.lat) : defV ? String((defV.lat + (isResident ? 0.03 : 0)).toFixed(4)) : '',
+  );
+  const [lng, setLng] = useState(editing ? String(editing.lng) : defV ? String(defV.lng.toFixed(4)) : '');
+  const [capacity, setCapacity] = useState(!isResident ? String((editing as TeaView | null)?.capacity ?? 500) : '500');
+  const [pic, setPic] = useState(!isResident ? (editing as TeaView | null)?.pic ?? '' : '');
+  const [picPhone, setPicPhone] = useState(!isResident ? (editing as TeaView | null)?.pic_phone ?? '' : '');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  /** Memilih gunung mengisi koordinat (±3 km dari kawah untuk warga). */
+  function pickVolcano(code: string) {
+    setVolcanoCode(code);
+    if (!editing) {
+      const v = volcanoes.find((x) => x.code === code);
+      if (v) {
+        setLat(String((v.lat + (isResident ? 0.03 : 0)).toFixed(4)));
+        setLng(String(v.lng.toFixed(4)));
+      }
+    }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const base = isResident ? '/api/admin/resident' : '/api/admin/tea';
+    const url = editing ? `${base}/${editing.id}` : base;
+    const body = isResident
+      ? {
+          name,
+          phone,
+          lat: Number(lat),
+          lng: Number(lng),
+          voiceLanguage: voice,
+          ...(editing ? { volcanoCode } : {}),
+        }
+      : {
+          name,
+          volcanoCode,
+          lat: Number(lat),
+          lng: Number(lng),
+          capacity: Number(capacity),
+          ...(pic ? { pic } : {}),
+          ...(picPhone ? { picPhone } : {}),
+        };
+    setBusy(true);
+    try {
+      const res = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(j.error ?? `HTTP ${res.status}`);
+      }
+      onDone();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'Gagal menyimpan');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputCls =
+    'w-full px-3 py-2.5 rounded-lg bg-white border border-slate-300 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100 transition text-sm text-slate-900';
+
+  return (
+    <div
+      className="fixed inset-0 z-[2000] bg-slate-900/30 flex items-end sm:items-center justify-center p-3"
+      onClick={onClose}
+    >
+      <form
+        onSubmit={submit}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 max-h-[88vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-sm font-bold text-slate-800">
+            {editing ? 'Edit' : 'Tambah'} {isResident ? 'Warga' : 'Posko'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 transition"
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <label className="block">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nama</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} required maxLength={80} />
+          </label>
+          {isResident ? (
+            <>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Nomor WhatsApp
+                </span>
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className={`${inputCls} font-mono`}
+                  placeholder="62xxxxxxxxxxx"
+                  required
+                />
+              </label>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Bahasa daerah (voice)
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['jv', 'su'] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setVoice(v)}
+                      className={`px-3 py-2 rounded-lg border text-xs font-medium transition ${
+                        voice === v
+                          ? 'bg-orange-600 text-white border-orange-600'
+                          : 'bg-white text-slate-600 border-slate-300 hover:border-orange-400'
+                      }`}
+                    >
+                      {v === 'jv' ? 'Jawa' : 'Sunda'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Kapasitas (orang)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                  className={inputCls}
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Penanggung jawab
+                </span>
+                <input value={pic} onChange={(e) => setPic(e.target.value)} className={inputCls} maxLength={120} />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Telepon PJ
+                </span>
+                <input value={picPhone} onChange={(e) => setPicPhone(e.target.value)} className={inputCls} maxLength={40} />
+              </label>
+            </>
+          )}
+          <label className="block">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Gunung</span>
+            <select
+              value={volcanoCode}
+              onChange={(e) => pickVolcano(e.target.value)}
+              className={inputCls}
+            >
+              {volcanoes.map((v) => (
+                <option key={v.code} value={v.code}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Latitude</span>
+              <input
+                type="number"
+                step="any"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                className={inputCls}
+                required
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Longitude</span>
+              <input
+                type="number"
+                step="any"
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
+                className={inputCls}
+                required
+              />
+            </label>
+          </div>
+          {err && (
+            <div className="flex items-center gap-1.5 text-red-600 text-xs">
+              <Icon name="alert" size={13} />
+              {err}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full px-4 py-2.5 rounded-lg font-semibold transition text-white shadow-sm disabled:opacity-60"
+            style={{ backgroundColor: OPS }}
+          >
+            {busy ? 'Menyimpan…' : editing ? 'Simpan Perubahan' : 'Tambah'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

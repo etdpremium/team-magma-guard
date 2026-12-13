@@ -124,9 +124,22 @@ export interface EvakuasiData {
   };
 }
 
+export interface TeaView {
+  id: string;
+  name: string;
+  volcano_code: string;
+  lat: number;
+  lng: number;
+  capacity: number;
+  occupied: number;
+  pic: string | null;
+  pic_phone: string | null;
+}
+
 export interface AdminState {
   volcanoes: Array<Record<string, unknown> & { code: string; name: string; current_level: number }>;
   residents: ResidentView[];
+  teas?: TeaView[];
   poskoCount?: number;
   mode?: 'realtime' | 'simulasi';
   notifications: Array<Record<string, unknown>>;

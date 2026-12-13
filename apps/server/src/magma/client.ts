@@ -96,6 +96,12 @@ export interface MagmaVarResponse {
   data: MagmaVarReport[];
 }
 
+/** Penyimpanan token (persistensi opsional): token dipakai ulang sampai expiry. */
+export interface MagmaTokenStore {
+  load(): { token: string; expiresAt: number } | null;
+  save(token: string, expiresAt: number): void;
+}
+
 // ---------------- client ----------------
 
 export class MagmaClient {
@@ -103,20 +109,37 @@ export class MagmaClient {
   private tokenExpiresAt = 0;
   private lastRequestAt = 0;
   private lastLoginAt = 0;
-  private lastLoginFailed = false;
+  /** Login diblok sampai waktu ini: batas 1 login/jam (§3) atau nilai header
+   *  `Retry-After` dari response — mana yang lebih lama. */
+  private blockedUntil = 0;
+  private retryAfterAt = 0;
   /** Minimum spacing between upstream calls (Ketentuan Teknis §3.3: interval >= 3 detik). */
   private readonly minIntervalMs = 3200;
 
-  constructor(private readonly cfg: Pick<AppConfig, 'magmaAppId' | 'magmaSecretKey'>) {}
+  constructor(
+    private readonly cfg: Pick<AppConfig, 'magmaAppId' | 'magmaSecretKey'>,
+    /** Penyimpanan token opsional (DB atau in-memory) agar token tetap dipakai
+     *  sampai expiry meski proses restart. */
+    private readonly store?: MagmaTokenStore,
+  ) {
+    const saved = store?.load();
+    if (saved) {
+      this.token = saved.token;
+      this.tokenExpiresAt = saved.expiresAt;
+      console.log(`[magma] token di-cache dipakai ulang (kedaluwarsa ${new Date(saved.expiresAt).toLocaleString('id-ID')})`);
+    }
+  }
 
   /** Login and cache the Bearer token until its stated expiry. */
   async login(): Promise<string> {
-    // Hormati batas MAGMA §3: maksimal 1 percobaan login per jam.
-    const sinceLast = Date.now() - this.lastLoginAt;
-    if (this.lastLoginFailed && sinceLast < 3_600_000) {
-      throw new Error(`MAGMA login diblok (cooldown 1 jam, sisa ${Math.ceil((3_600_000 - sinceLast) / 60_000)} menit)`);
+    // Hormati batas MAGMA §3: maksimal 1 percobaan login per jam, atau
+    // header Retry-After bila server meminta menunggu lebih lama.
+    const now = Date.now();
+    if (now < this.blockedUntil) {
+      const sisamenit = Math.ceil((this.blockedUntil - now) / 60_000);
+      throw new Error(`MAGMA login diblok selama ${sisamenit} menit lagi (batas 1 login/jam + Retry-After)`);
     }
-    this.lastLoginAt = Date.now();
+    this.lastLoginAt = now;
     const url = `${BASE}/login/stakeholder?app_id=${encodeURIComponent(
       this.cfg.magmaAppId,
     )}&secret_key=${encodeURIComponent(this.cfg.magmaSecretKey)}`;
@@ -125,18 +148,32 @@ export class MagmaClient {
       auth: false,
     });
     if (!res.token) {
-      this.lastLoginFailed = true;
+      this.blockedUntil = Math.max(now + 3_600_000, this.retryAfterAt);
       throw new Error('MAGMA login: no token in response');
     }
-    this.lastLoginFailed = false;
     this.token = res.token;
     this.tokenExpiresAt = res.expired_at ? Date.parse(res.expired_at) : Date.now() + 2 * 3600_000;
+    this.store?.save(this.token, this.tokenExpiresAt);
     return this.token;
   }
 
   private async ensureToken(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpiresAt - 60_000) return this.token;
     return this.login();
+  }
+
+  /** Baca header Retry-After (detik atau HTTP-date) → jadwal retry paling awal. */
+  private applyRetryAfter(res: Response): void {
+    const header = res.headers.get('retry-after');
+    if (!header) return;
+    let waitMs = 0;
+    if (/^\d+$/.test(header.trim())) {
+      waitMs = Number(header.trim()) * 1000;
+    } else {
+      const target = Date.parse(header);
+      if (!Number.isNaN(target)) waitMs = target - Date.now();
+    }
+    if (waitMs > 0) this.retryAfterAt = Math.max(this.retryAfterAt, Date.now() + waitMs);
   }
 
   /** Throttle + single-flight helper for upstream GETs. */
@@ -162,9 +199,14 @@ export class MagmaClient {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await fetch(url, { method: opts.method ?? 'GET', headers, signal: AbortSignal.timeout(30_000) });
+        if (!res.ok) this.applyRetryAfter(res);
         if (res.status === 401 || res.status === 403) {
           // Login sendiri yang ditolak (WAF/kredensial) → gagal cepat, jangan re-login rekursif.
-          if (opts.auth === false) throw new Error(`MAGMA HTTP ${res.status} (permintaan ditolak)`);
+          if (opts.auth === false) {
+            // Login ditolak: blok 1 jam, atau Retry-After bila lebih lama (permintaan panitia).
+            this.blockedUntil = Math.max(Date.now() + 3_600_000, this.retryAfterAt);
+            throw new Error(`MAGMA HTTP ${res.status} (permintaan ditolak)`);
+          }
           this.token = null; // force re-login then retry
           if (attempt === 0) {
             await this.login();

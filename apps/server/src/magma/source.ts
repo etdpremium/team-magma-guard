@@ -93,7 +93,27 @@ export class LiveMagmaSource {
     private readonly db: DBDriver,
     private readonly watchedCodes: string[] = ['SMR', 'MER'],
   ) {
-    this.client = new MagmaClient({ magmaAppId: appId, magmaSecretKey: secret });
+    this.client = new MagmaClient({ magmaAppId: appId, magmaSecretKey: secret }, {
+      // Token login disimpan di DB (tabel magma_token) supaya dipakai ulang
+      // sampai expiry meski server restart — tidak perlu login lagi (§3:
+      // maksimal 1 login per jam).
+      load: () => {
+        const row = this.db.get<{ token: string; expires_at: string | null }>(
+          `SELECT token, expires_at FROM magma_token WHERE id = 1`,
+        );
+        if (!row?.token) return null;
+        const expiresAt = row.expires_at ? Date.parse(row.expires_at) : 0;
+        if (!expiresAt || expiresAt <= Date.now() + 60_000) return null;
+        return { token: row.token, expiresAt };
+      },
+      save: (token, expiresAt) => {
+        this.db.run(
+          `INSERT INTO magma_token (id, token, expires_at, updated_at) VALUES (1, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at, updated_at = excluded.updated_at`,
+          token, new Date(expiresAt).toISOString(), new Date().toISOString(),
+        );
+      },
+    });
   }
 
   async fetch(): Promise<MagmaBundle> {

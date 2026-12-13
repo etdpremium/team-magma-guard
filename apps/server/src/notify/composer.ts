@@ -47,10 +47,13 @@ Aturan wajib:
 - MAKSIMUM 2 KALIMAT PENDEK. Mulai langsung dengan nama gunung.
 - WAJIB menyertakan link tindakan pribadi warga di akhir pesan sebagai URL BIASA,
   ditulis PERSIS seperti yang diberikan (tanpa markdown, tanpa tanda kurung).
-- Tutup selalu dengan kalimat: "Pantau halaman web ana ing dhuwur."
+- Setelah link, JANGAN tambahkan kalimat penutup apa pun. Pesan teks berakhir
+  pada link tersebut.
 - SIAGA: status + angka + "waspada, belum perlu mengungsi".
 - EVAKUASI: perintah tegas "segera evakuasi ke posko terdekat".
-- AMAN: status aman, kembali beraktivitas, tetap waspada.`;
+- AMAN: status aman, kembali beraktivitas, tetap waspada.
+- DILARANG menggunakan bahasa daerah di pesan teks — bahasa daerah hanya
+  untuk voice note.`;
 
 export class MessageComposer {
   constructor(
@@ -166,10 +169,10 @@ function condense(text: string): string {
 export function fallbackText(input: ComposeInput): string {
   const head = `[MAGMA-Guard] ${input.volcanoName} ${input.levelLabel}`;
   if (input.stage === 'SIAGA') {
-    return `${head}. Indikator ${input.indexScore}/100. Waspada. Belum perlu mengungsi. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
+    return `${head}. Indikator ${input.indexScore}/100. Waspada. Belum perlu mengungsi. ${input.actionLink}`;
   }
   if (input.stage === 'EVAKUASI') {
-    return `${head}. Indikator ${input.indexScore}/100. SEGERA EVAKUASI ke posko terdekat. Bawa barang penting saja. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
+    return `${head}. Indikator ${input.indexScore}/100. SEGERA EVAKUASI ke posko terdekat. Bawa barang penting saja. ${input.actionLink}`;
   }
-  return `${head}. Status AMAN. Kembali beraktivitas. Tetap waspada. Pantau halaman web ana ing dhuwur. ${input.actionLink}`;
+  return `${head}. Status AMAN. Kembali beraktivitas. Tetap waspada. ${input.actionLink}`;
 }
