@@ -14,6 +14,7 @@ const OPS = '#ea580c';
 export default function Admin() {
   const [authed, setAuthed] = useState(false);
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,13 +56,24 @@ export default function Admin() {
           <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
             Password admin
           </label>
-          <input
-            type="password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-3 rounded-lg bg-white border border-slate-300 outline-none mb-3 focus:border-orange-500 focus:ring-2 focus:ring-orange-100 transition shadow-sm"
-          />
+          <div className="relative mb-3">
+            <input
+              type={showPw ? 'text' : 'password'}
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-4 py-3 pr-11 rounded-lg bg-white border border-slate-300 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100 transition shadow-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw((s) => !s)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 grid place-items-center w-8 h-8 rounded-md text-slate-400 hover:text-orange-600 hover:bg-orange-50 transition"
+              title={showPw ? 'Sembunyikan password' : 'Lihat password'}
+              aria-label={showPw ? 'Sembunyikan password' : 'Lihat password'}
+            >
+              <Icon name={showPw ? 'eye-off' : 'eye'} size={16} />
+            </button>
+          </div>
           {error && (
             <div className="flex items-center gap-2 text-red-600 text-sm mb-3">
               <Icon name="alert" size={15} />
@@ -83,7 +95,16 @@ export default function Admin() {
     );
   }
 
-  return <CommandCenter adminToken={adminToken!} />;
+  return (
+    <CommandCenter
+      adminToken={adminToken!}
+      onLogout={() => {
+        sessionStorage.removeItem('mg-admin');
+        setAdminToken(null);
+        setAuthed(false);
+      }}
+    />
+  );
 }
 
 interface Ctx {
@@ -91,7 +112,7 @@ interface Ctx {
   pantau: VolcanoView[];
 }
 
-function CommandCenter({ adminToken }: { adminToken: string }) {
+function CommandCenter({ adminToken, onLogout }: { adminToken: string; onLogout: () => void }) {
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -260,6 +281,14 @@ function CommandCenter({ adminToken }: { adminToken: string }) {
               <Icon name="arrow-right" size={13} className="rotate-180" />
               Beranda
             </Link>
+            <button
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-red-300 bg-red-50 text-red-700 font-medium hover:bg-red-100 transition shrink-0"
+              title="Keluar dari Command Center"
+            >
+              <Icon name="logout" size={13} />
+              Keluar
+            </button>
           </div>
         </div>
       </header>

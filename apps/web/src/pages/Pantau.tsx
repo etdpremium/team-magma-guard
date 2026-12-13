@@ -212,7 +212,8 @@ function WargaDashboard({
                 sessionStorage.removeItem('mg-token');
                 window.location.href = '/';
               }}
-              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-700 font-medium"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-red-300 bg-red-50 text-red-700 font-medium hover:bg-red-100 transition"
+              title="Keluar dari halaman pantau"
             >
               <Icon name="logout" size={14} />
               Keluar

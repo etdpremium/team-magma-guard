@@ -34,7 +34,9 @@ export type IconName =
   | 'inbox'
   | 'info'
   | 'download'
-  | 'chevron-down';
+  | 'chevron-down'
+  | 'eye'
+  | 'eye-off';
 
 const PATHS: Record<IconName, string> = {
   volcano: 'M3 20h18M5 20l6-11 3.4 6.1L16 12l3 8M9 9l3-5 3 5',
@@ -62,6 +64,8 @@ const PATHS: Record<IconName, string> = {
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5h.01M10.5 12h1.5v5h1.5',
   download: 'M12 3.5v11m0 0 4.5-4.5M12 14.5 7.5 10M4.5 19h13.5',
   'chevron-down': 'm5.5 9 6.5 6.5L18.5 9',
+  eye: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Zm10 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  'eye-off': 'M3 3l18 18M4.7 4.7A18.7 18.7 0 0 0 2 12s3.6 6.5 10 6.5a9.7 9.7 0 0 0 4.3-1m3.3-2.7A18.5 18.5 0 0 0 22 12s-3.6-6.5-10-6.5c-1 0-2 .2-2.9.5M9.9 9.9a2.5 2.5 0 0 0 3.4 3.4',
 };
 
 export default function Icon({ name, className = '', size = 24 }: IconProps) {
