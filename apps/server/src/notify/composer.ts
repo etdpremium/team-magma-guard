@@ -113,6 +113,7 @@ Buatkan pesan ${stageWord(input.stage)}. Sertakan link tindakan pribadi warga in
       console.error('[composer] regional translation failed, using Indonesian:', err instanceof Error ? err.message : err);
       return condense(text);
     });
+    console.log(`[composer] voice script (${input.voiceLang}): ${voiceScript}`);
     const audio = await this.tts.tts(voiceScript, input.voiceLang as ElevenLang, undefined, 'opus');
     const key = `voice/${input.stage.toLowerCase()}-${input.voiceLang}-${Date.now()}.opus`;
     await this.blobs.put(key, audio, 'audio/ogg');
@@ -120,20 +121,30 @@ Buatkan pesan ${stageWord(input.stage)}. Sertakan link tindakan pribadi warga in
   }
 
   private async translateForVoice(input: ComposeInput, text: string): Promise<string> {
+    // Tata letak notifikasi: pesan TEKS (lengkap, berisi link) di atas, voice
+    // note di bawahnya. Voice = ringkasan bahasa daerah yang SINGKAT dan
+    // TIDAK membacakan URL — cukup diakhiri ajakan "cek website di atas"
+    // (website yang dimaksud = pesan teks di atasnya).
+    const withoutLink = text.replace(/https?:\/\/\S+/g, '').replace(/\s{2,}/g, ' ').trim();
     const langName =
       input.voiceLang === 'jv' ? 'Bahasa Jawa (ngoko, hangat)' : 'Bahasa Sunda (halus, hangat)';
+    const closing =
+      input.voiceLang === 'jv'
+        ? 'Pantau halaman web ana ing dhuwur.'
+        : 'Mangga pariksa halaman wéb di luhur.';
     const out = await this.groq.chat(
       [
         {
           role: 'system',
           content:
-            'Anda penerjemah ke ' + langName + ' untuk pesan darurat. Pertahankan semua angka, nama gunung, nama lokasi, dan instruksi persis. Hasil: maksimal 4 kalimat, langsung ke instruksi. Tanpa penjelasan tambahan.',
+            'Anda penerjemah ke ' + langName + ' untuk pesan darurat singkat. Pertahankan nama gunung, angka level resmi, dan instruksi utama persis. Hasil: MAKSIMAL 2 KALIMAT SINGKAT, langsung ke instruksi. Dilarang menyalin atau menyebutkan URL/link apa pun. Tanpa penjelasan tambahan.',
         },
-        { role: 'user', content: text },
+        { role: 'user', content: withoutLink },
       ],
-      220,
+      160,
     );
-    return out.trim().length > 10 ? out.trim() : text;
+    const body = out.trim().length > 10 ? out.trim() : withoutLink;
+    return body.endsWith(closing) ? body : `${body} ${closing}`;
   }
 }
 
@@ -145,7 +156,9 @@ function stageWord(stage: ComposeInput['stage']): string {
 
 /** Short fallback voice script when the regional translation is unavailable. */
 function condense(text: string): string {
-  const firstSentences = text.split(/(?<=[.!?])\s/).slice(0, 2).join(' ');
+  // Tanpa URL — link ada di pesan teks di atas voice note.
+  const noLink = text.replace(/https?:\/\/\S+/g, '').replace(/\s{2,}/g, ' ').trim();
+  const firstSentences = noLink.split(/(?<=[.!?])\s/).slice(0, 2).join(' ');
   return firstSentences.slice(0, 300);
 }
 
